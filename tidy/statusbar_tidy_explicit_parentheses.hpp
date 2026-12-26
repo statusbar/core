@@ -57,20 +57,38 @@ namespace statusbar::tidy {
 
 namespace explicit_parentheses {
 
+/// The argument @p expr was constructed from, when @p expr is a converting
+/// constructor the compiler wrote: one that covers the same text as its
+/// first argument. Null for anything else.
+inline auto constructed_from(clang::Expr const& expr) -> clang::Expr const*
+{
+    auto const* const construct = llvm::dyn_cast<clang::CXXConstructExpr>(&expr);
+    clang::Expr const* const argument = ((construct != nullptr) && (construct->getNumArgs() >= 1)) ? construct->getArg(0) : nullptr;
+    return ((argument != nullptr) && (argument->getSourceRange() == expr.getSourceRange())) ? argument : nullptr;
+}
+
+/// The object @p expr was converted from, when @p expr is a call of a
+/// conversion function the compiler wrote: one that covers the same text as
+/// its object. Null for anything else.
+inline auto converted_from(clang::Expr const& expr) -> clang::Expr const*
+{
+    auto const* const conversion = llvm::dyn_cast<clang::CXXMemberCallExpr>(&expr);
+    clang::Expr const* const object = (conversion != nullptr) ? conversion->getImplicitObjectArgument() : nullptr;
+    return ((object != nullptr) && (object->getSourceRange() == expr.getSourceRange())) ? object : nullptr;
+}
+
 /// What the compiler put around @p expr, taken off once: implicit casts and
 /// temporaries, a converting constructor and a conversion function, each of
 /// which covers the same text as what it wraps. Parentheses stay.
 inline auto unwrapped_once(clang::Expr const& expr) -> clang::Expr const*
 {
     clang::Expr const* const plain = expr.IgnoreImplicit();
-    auto const* const construct = llvm::dyn_cast<clang::CXXConstructExpr>(plain);
-    auto const* const conversion = llvm::dyn_cast<clang::CXXMemberCallExpr>(plain);
-    if ((construct != nullptr) && (construct->getNumArgs() >= 1) &&
-        (construct->getArg(0)->getSourceRange() == plain->getSourceRange())) {
-        return construct->getArg(0);
+    clang::Expr const* const argument = constructed_from(*plain);
+    clang::Expr const* const object = converted_from(*plain);
+    if (argument != nullptr) {
+        return argument;
     }
-    clang::Expr const* const object = (conversion != nullptr) ? conversion->getImplicitObjectArgument() : nullptr;
-    return ((object != nullptr) && (object->getSourceRange() == plain->getSourceRange())) ? object : plain;
+    return (object != nullptr) ? object : plain;
 }
 
 /// @p expr as it is written, with nothing of the compiler's around it.
@@ -153,6 +171,14 @@ inline auto reads_operands_of(clang::BinaryOperatorKind const op) -> bool
     return clang::BinaryOperator::isLogicalOp(op) || clang::BinaryOperator::isComparisonOp(op);
 }
 
+/// Whether @p expr is an operation whose operands the check reads: `&&`,
+/// `||` or a comparison, with its operator written in place.
+inline auto is_read(clang::Expr const& expr, clang::SourceManager const& sm) -> bool
+{
+    std::optional<clang::BinaryOperatorKind> const op = binary_operator_of(expr);
+    return op.has_value() && reads_operands_of(*op) && operator_is_written_in_place(expr, sm);
+}
+
 /// Whether @p operand, as written, has to be in parentheses under @p outer.
 /// @p is_left says which side of @p outer it is on: a chain of one logical
 /// operator has its earlier links on the left.
@@ -184,11 +210,11 @@ class ExplicitParenthesesCheck : public clang::tidy::ClangTidyCheck
         using namespace explicit_parentheses;
         auto const* const operation = result.Nodes.getNodeAs<clang::Expr>("operation");
         bool const usable = (operation != nullptr) && (result.SourceManager != nullptr);
-        std::optional<clang::BinaryOperatorKind> const op = usable ? binary_operator_of(*operation) : std::nullopt;
-        if (op.has_value() && reads_operands_of(*op) && operator_is_written_in_place(*operation, *result.SourceManager)) {
+        if (usable && is_read(*operation, *result.SourceManager)) {
+            clang::BinaryOperatorKind const op = *binary_operator_of(*operation);
             std::array<clang::Expr const*, 2> const operands = operands_of(*operation);
-            look_at(*op, *operands[0], true, *result.SourceManager);
-            look_at(*op, *operands[1], false, *result.SourceManager);
+            look_at(op, *operands[0], true, *result.SourceManager);
+            look_at(op, *operands[1], false, *result.SourceManager);
         }
     }
 

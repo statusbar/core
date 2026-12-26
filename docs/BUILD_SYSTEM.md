@@ -386,8 +386,8 @@ one from another LLVM generation gives noisy findings) and `python3`.
 root picks the checks.
 
 The same file builds the house checks, `statusbar-block-statements`,
-`statusbar-discarded-status` and `statusbar-explicit-parentheses`, as one
-clang-tidy plugin (the
+`statusbar-discarded-status`, `statusbar-explicit-parentheses` and
+`statusbar-condition-terms`, as one clang-tidy plugin (the
 `statusbar-tidy-block-statements` target, not built by default; the
 aggregate target depends on it). It is compiled
 against the headers of the very clang-tidy that will load it, found from
@@ -524,6 +524,45 @@ parentheses lengthen may wrap:
 run-clang-tidy -p <build> -load <build>/statusbar-tidy-block-statements.so \
     -checks='-*,statusbar-explicit-parentheses' -header-filter='.*/statusbar/.*' -fix
 sh ./reformat.sh
+```
+
+## The condition-terms check
+
+New code keeps a decision to two terms. A decision is the condition of
+an `if`, of a loop or of `?:`; a term is an operand of `&&` or `||` that
+is neither, seen through parentheses and `!`. A condition that needs
+three terms or more goes into a function of its own, which takes the
+terms and returns the outcome, and the decision calls it:
+
+```cpp
+if (locked && (age <= limit) && (!held)) {  // reported: 3 terms
+
+[[nodiscard]] auto may_follow(bool locked, Nanoseconds age, Nanoseconds limit, bool held) -> bool
+{
+    return locked && (age <= limit) && (!held);
+}
+
+if (may_follow(locked, age, limit, held)) {
+```
+
+The reason is MC/DC coverage, which asks that every term of a decision
+be shown to change its outcome on its own. A condition written in place
+gets its cases only through the code around it. The function gets every
+case from a unit test, so write that test with the function: one case
+for each term, in which that term alone decides.
+
+`statusbar-condition-terms`, in the same plugin, reports a decision of
+more than `MaxTerms` terms (default 2). It has no automatic fix, since
+the function needs a name. A `return` is no decision, so the function
+itself is not reported. `if constexpr`, a decision that comes whole out
+of a macro, and `*_test.cpp` and `*_fuzzer.cpp` are left alone; terms
+that a macro in the condition expands to are counted. No gate runs the
+check yet, and the conditions already in the tree are not being swept.
+To list them for a build:
+
+```sh
+run-clang-tidy -p <build> -load <build>/statusbar-tidy-block-statements.so \
+    -checks='-*,statusbar-condition-terms' -header-filter='.*/statusbar/.*'
 ```
 
 ## Deprecation

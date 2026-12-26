@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 
 # Behaviour tests for the clang-tidy plugin's house checks,
-# statusbar-block-statements, statusbar-discarded-status and
-# statusbar-explicit-parentheses, and for the gate that runs the first two
-# (check-block-statements.sh).
+# statusbar-block-statements, statusbar-discarded-status,
+# statusbar-explicit-parentheses and statusbar-condition-terms, and for the
+# gate that runs the first two (check-block-statements.sh).
 #
 # Asserts the EXACT set of reported lines against the fixtures, rather than
 # just "it ran": every exemption in the check exists because its absence was
@@ -350,6 +350,36 @@ else
     fail=1
 fi
 expect "a second pass over the fixed copy finds nothing" "" "$(parens_findings "$TMP/explicit_parentheses_copy.cc")"
+
+# ---- statusbar-condition-terms -----------------------------------------------
+TERMS_FIXTURE="$DIR/tests/condition_terms_fixture.cc"
+
+# The lines the check fires on in @p 1, in order; @p 2 is a --config, or empty.
+terms_findings() {
+    "$CLANG_TIDY" -load="$PLUGIN" --checks='-*,statusbar-condition-terms' ${2:+--config="$2"} \
+        --quiet "$1" -- -std=c++23 2>/dev/null |
+        grep "statusbar-condition-terms" |
+        sed 's|^[^:]*:\([0-9]*\):.*|\1|' |
+        tr '\n' ' ' | sed 's/ $//'
+}
+
+# reported() in the fixture: an if of three terms at 15, one seen through
+# parentheses and a ! at 18, one of five at 21, a while at 24, a do at 27
+# (reported where it starts, its condition is at 29), a for at 30, an if with
+# an initializer at 33, an if with three of its four terms in a macro at 36
+# and a ?: at 39. The template at 71 is reported once, though it is
+# instantiated twice. silent() between them holds what is no finding: two
+# terms, a negated pair, a call, an if constexpr, an if that is a macro's
+# own, a line with its NOLINT, and three terms in a declaration and in a
+# return, which are no decisions.
+expect "every decision of three terms or more is reported, and no other" "15 18 21 24 27 30 33 36 39 71" \
+    "$(terms_findings "$TERMS_FIXTURE")"
+cp "$TERMS_FIXTURE" "$TMP/condition_terms_fixture_test.cpp"
+expect "a _test.cpp file is exempt from it entirely" "" "$(terms_findings "$TMP/condition_terms_fixture_test.cpp")"
+# The bound is read, not baked in: at three, only the decisions of five terms
+# and of four are left.
+expect "MaxTerms is honoured" "21 36" \
+    "$(terms_findings "$TERMS_FIXTURE" '{CheckOptions: {statusbar-condition-terms.MaxTerms: 3}}')"
 
 if [ "$fail" -ne 0 ]; then
     echo "" >&2

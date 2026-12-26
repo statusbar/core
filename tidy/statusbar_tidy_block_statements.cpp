@@ -31,10 +31,12 @@
 /// the same LLVM generation as the clang-tidy binary that loads it.
 ///
 /// This file also holds the module that registers the house checks: this
-/// one, statusbar-discarded-status (statusbar_tidy_discarded_status.hpp) and
-/// statusbar-explicit-parentheses (statusbar_tidy_explicit_parentheses.hpp).
-/// One plugin carries all three, so whoever loads it for one has the others.
+/// one, statusbar-discarded-status (statusbar_tidy_discarded_status.hpp),
+/// statusbar-explicit-parentheses (statusbar_tidy_explicit_parentheses.hpp)
+/// and statusbar-condition-terms (statusbar_tidy_condition_terms.hpp). One
+/// plugin carries all four, so whoever loads it for one has the others.
 
+#include "statusbar_tidy_condition_terms.hpp"
 #include "statusbar_tidy_discarded_status.hpp"
 #include "statusbar_tidy_explicit_parentheses.hpp"
 
@@ -132,6 +134,7 @@ class StatusbarTidyModule : public clang::tidy::ClangTidyModule
         factories.registerCheck<BlockStatementsCheck>("statusbar-block-statements");
         factories.registerCheck<DiscardedStatusCheck>("statusbar-discarded-status");
         factories.registerCheck<ExplicitParenthesesCheck>("statusbar-explicit-parentheses");
+        factories.registerCheck<ConditionTermsCheck>("statusbar-condition-terms");
     }
 };
 

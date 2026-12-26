@@ -80,7 +80,7 @@ struct IPv4Address
 
     /// Check if this is a private address (RFC 1918)
     [[nodiscard]] constexpr auto is_private() const noexcept -> bool
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    {
         uint8_t const first = octet(0);
         uint8_t const second = octet(1);
 
@@ -89,7 +89,6 @@ struct IPv4Address
             return true;
         }
         // 172.16.0.0/12
-        auto is_172_16_block = [](uint8_t f, uint8_t s) constexpr noexcept -> bool { return (f == 172) && (s >= 16) && (s <= 31); };
         if (is_172_16_block(first, second)) {
             return true;
         }
@@ -103,6 +102,13 @@ struct IPv4Address
     /// Comparison - compares in host byte order for correct semantics
     [[nodiscard]] constexpr auto operator==(IPv4Address const& rhs) const noexcept -> bool { return value == rhs.value; }
     [[nodiscard]] constexpr auto operator<=>(IPv4Address const& rhs) const noexcept { return value <=> rhs.value; }
+
+  private:
+    /// Check if two leading octets fall in 172.16.0.0/12 (172.16.x.x - 172.31.x.x)
+    [[nodiscard]] static constexpr auto is_172_16_block(uint8_t const first, uint8_t const second) noexcept -> bool
+    {
+        return (first == 172) && (second >= 16) && (second <= 31);
+    }
 };
 
 // Compile-time layout verification

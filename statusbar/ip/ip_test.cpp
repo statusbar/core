@@ -85,6 +85,12 @@ TEST(ipv4_address, private_172)
     IPv4Address addr2(172, 31, 255, 255);
     EXPECT_TRUE(addr2.is_private());
 
+    IPv4Address addr4(172, 32, 0, 1);
+    EXPECT_FALSE(addr4.is_private());
+
+    IPv4Address addr5(171, 16, 0, 1);
+    EXPECT_FALSE(addr5.is_private());
+
     IPv4Address addr3(172, 15, 0, 1);
     EXPECT_FALSE(addr3.is_private());
 }

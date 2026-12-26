@@ -180,22 +180,11 @@ class FlatTrieBuilder
     /// storage_align) and initializes the root. max_nodes must be >= 1.
     /// The builder borrows the storage; the caller keeps it alive.
     FlatTrieBuilder(std::span<std::byte> storage, size_t max_nodes, size_t max_edges) noexcept
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        assert((max_nodes >= 1) && (max_nodes < flat_trie_detail::NO_INDEX));
-        assert(max_edges < flat_trie_detail::NO_INDEX);
-        assert(storage.size() >= storage_size(max_nodes, max_edges));
-        assert((std::bit_cast<uintptr_t>(storage.data()) % storage_align) == 0);
-        max_nodes_ = uint32_t(max_nodes);
-        max_edges_ = uint32_t(max_edges);
-        auto const at = layout(max_nodes, max_edges);
-        using flat_trie_detail::at_offset;
-        auto* base = storage.data();
-        edge_key_ = at_offset<Key>(base, at.edge_key);
-        node_leaf_ = at_offset<Leaf>(base, at.node_leaf);
-        present_ = at_offset<uint64_t>(base, at.present);
-        node_head_ = at_offset<uint32_t>(base, at.node_head);
-        edge_child_ = at_offset<uint32_t>(base, at.edge_child);
-        edge_next_ = at_offset<uint32_t>(base, at.edge_next);
+        : max_nodes_(uint32_t(max_nodes))
+        , max_edges_(uint32_t(max_edges))
+    {
+        assert_storage_fits(storage, max_nodes, max_edges);
+        carve_arrays(storage.data(), layout(max_nodes, max_edges));
         node_count_ = 0;
         edge_count_ = 0;
         new_node();  // the root
@@ -205,16 +194,11 @@ class FlatTrieBuilder
     /// new capacities) — the relocation path for growing a trie.
     FlatTrieBuilder(std::span<std::byte> storage, size_t max_nodes, size_t max_edges, FlatTrieBuilder const& from) noexcept
         : FlatTrieBuilder(storage, max_nodes, max_edges)
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    {
         assert((from.node_count_ <= max_nodes) && (from.edge_count_ <= max_edges));
         node_count_ = from.node_count_;
         edge_count_ = from.edge_count_;
-        std::memcpy(edge_key_, from.edge_key_, edge_count_ * sizeof(Key));
-        std::memcpy(node_leaf_, from.node_leaf_, node_count_ * sizeof(Leaf));
-        std::memcpy(present_, from.present_, flat_trie_detail::present_words(node_count_) * sizeof(uint64_t));
-        std::memcpy(node_head_, from.node_head_, node_count_ * sizeof(uint32_t));
-        std::memcpy(edge_child_, from.edge_child_, edge_count_ * sizeof(uint32_t));
-        std::memcpy(edge_next_, from.edge_next_, edge_count_ * sizeof(uint32_t));
+        copy_arrays_from(from);
     }
 
     [[nodiscard]] auto node_count() const noexcept -> size_t { return node_count_; }
@@ -226,17 +210,8 @@ class FlatTrieBuilder
     /// already has one (first mapping wins); `full` (with the trie
     /// untouched) when finishing the insert could exceed a capacity.
     [[nodiscard]] auto insert(std::span<Key const> keys, Leaf leaf) noexcept -> Insert
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        uint32_t node = 0;
-        size_t depth = 0;
-        while (depth < keys.size()) {
-            auto const kid = child_of(node, keys[depth]);
-            if (kid == flat_trie_detail::NO_INDEX) {
-                break;
-            }
-            node = kid;
-            ++depth;
-        }
+    {
+        auto const [node, depth] = longest_prefix(keys);
         auto const missing = keys.size() - depth;
         if (((node_count_ + missing) > max_nodes_) || ((edge_count_ + missing) > max_edges_)) {
             return Insert::full;
@@ -244,17 +219,7 @@ class FlatTrieBuilder
         if ((missing == 0) && has_leaf(node)) {
             return Insert::exists;
         }
-        for (; depth < keys.size(); ++depth) {
-            auto const kid = new_node();
-            edge_key_[edge_count_] = keys[depth];
-            edge_child_[edge_count_] = kid;
-            edge_next_[edge_count_] = node_head_[node];
-            node_head_[node] = edge_count_;
-            ++edge_count_;
-            node = kid;
-        }
-        node_leaf_[node] = leaf;
-        present_[node / 64] |= uint64_t(1) << (node % 64);
+        set_leaf(add_path(node, keys.subspan(depth)), leaf);
         return Insert::ok;
     }
 
@@ -294,15 +259,114 @@ class FlatTrieBuilder
     /// aligned to FlatTrieImageLayout::image_align. Returns the bytes
     /// written, 0 when `out` is too small or misaligned.
     [[nodiscard]] auto write_image(std::span<std::byte> out) const noexcept -> size_t
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        using namespace flat_trie_detail;
-        using flat_trie_detail::at_offset;
+    {
         FlatTrieImageLayout<Key, Leaf> const at(node_count_, edge_count_);
         if ((out.size() < at.total) ||
             ((std::bit_cast<uintptr_t>(out.data()) % FlatTrieImageLayout<Key, Leaf>::image_align) != 0)) {
             return 0;
         }
-        auto* base = out.data();
+        write_image_header(out.data());
+        write_image_edges(out.data(), at);
+        write_image_nodes(out.data(), at);
+        return at.total;
+    }
+
+  private:
+    /// How far a key sequence already runs in the trie.
+    struct Prefix
+    {
+        uint32_t node;  ///< the node the matched keys lead to
+        size_t depth;   ///< how many of the keys matched
+    };
+
+    /// Asserts, in debug builds, that the storage can hold the capacities:
+    /// both under the index limit, enough bytes, and aligned.
+    static void assert_storage_fits(
+        [[maybe_unused]] std::span<std::byte> storage,
+        [[maybe_unused]] size_t max_nodes,
+        [[maybe_unused]] size_t max_edges) noexcept
+    {
+        assert((max_nodes >= 1) && (max_nodes < flat_trie_detail::NO_INDEX));
+        assert(max_edges < flat_trie_detail::NO_INDEX);
+        assert(storage.size() >= storage_size(max_nodes, max_edges));
+        assert((std::bit_cast<uintptr_t>(storage.data()) % storage_align) == 0);
+    }
+
+    /// Points the six arrays at their places in the storage that starts at
+    /// `base`. `at` is what layout() returns for the capacities.
+    void carve_arrays(std::byte* base, auto const& at) noexcept
+    {
+        edge_key_ = flat_trie_detail::at_offset<Key>(base, at.edge_key);
+        node_leaf_ = flat_trie_detail::at_offset<Leaf>(base, at.node_leaf);
+        present_ = flat_trie_detail::at_offset<uint64_t>(base, at.present);
+        node_head_ = flat_trie_detail::at_offset<uint32_t>(base, at.node_head);
+        edge_child_ = flat_trie_detail::at_offset<uint32_t>(base, at.edge_child);
+        edge_next_ = flat_trie_detail::at_offset<uint32_t>(base, at.edge_next);
+    }
+
+    /// Copies the used part of each of `from`'s six arrays. node_count_
+    /// and edge_count_ must already be `from`'s.
+    void copy_arrays_from(FlatTrieBuilder const& from) noexcept
+    {
+        std::memcpy(edge_key_, from.edge_key_, edge_count_ * sizeof(Key));
+        std::memcpy(node_leaf_, from.node_leaf_, node_count_ * sizeof(Leaf));
+        std::memcpy(present_, from.present_, flat_trie_detail::present_words(node_count_) * sizeof(uint64_t));
+        std::memcpy(node_head_, from.node_head_, node_count_ * sizeof(uint32_t));
+        std::memcpy(edge_child_, from.edge_child_, edge_count_ * sizeof(uint32_t));
+        std::memcpy(edge_next_, from.edge_next_, edge_count_ * sizeof(uint32_t));
+    }
+
+    /// Follows the keys from the root for as long as each has a child.
+    [[nodiscard]] auto longest_prefix(std::span<Key const> keys) const noexcept -> Prefix
+    {
+        uint32_t node = 0;
+        size_t depth = 0;
+        while (depth < keys.size()) {
+            auto const kid = child_of(node, keys[depth]);
+            if (kid == flat_trie_detail::NO_INDEX) {
+                break;
+            }
+            node = kid;
+            ++depth;
+        }
+        return Prefix{node, depth};
+    }
+
+    /// Puts a new edge at the head of `node`'s list: `key` leads to `kid`.
+    /// Capacity is the caller's to check.
+    void link_edge(uint32_t node, Key const& key, uint32_t kid) noexcept
+    {
+        edge_key_[edge_count_] = key;
+        edge_child_[edge_count_] = kid;
+        edge_next_[edge_count_] = node_head_[node];
+        node_head_[node] = edge_count_;
+        ++edge_count_;
+    }
+
+    /// Adds a new node under each of the keys in turn, starting below
+    /// `node`. Returns the last node added, or `node` for no keys.
+    auto add_path(uint32_t node, std::span<Key const> keys) noexcept -> uint32_t
+    {
+        for (auto const& key : keys) {
+            auto const kid = new_node();
+            link_edge(node, key, kid);
+            node = kid;
+        }
+        return node;
+    }
+
+    /// Maps a node to a leaf.
+    void set_leaf(uint32_t node, Leaf leaf) noexcept
+    {
+        node_leaf_[node] = leaf;
+        present_[node / 64] |= uint64_t(1) << (node % 64);
+    }
+
+    /// Writes the image header for the current contents at `base`.
+    void write_image_header(std::byte* base) const noexcept
+    {
+        using namespace flat_trie_detail;
+        using flat_trie_detail::at_offset;
         auto* header = at_offset<ImageHeader>(base, 0);
         *header = ImageHeader{
             .magic = IMAGE_MAGIC,
@@ -316,46 +380,81 @@ class FlatTrieBuilder
             .leaf_align = uint8_t(alignof(Leaf)),
             .reserved1 = 0,
         };
+    }
+
+    /// The number of children a node has.
+    [[nodiscard]] auto child_count(uint32_t node) const noexcept -> uint32_t
+    {
+        uint32_t count = 0;
+        for (auto e = node_head_[node]; e != flat_trie_detail::NO_INDEX; e = edge_next_[e]) {
+            ++count;
+        }
+        return count;
+    }
+
+    /// Writes the CSR prefix from per-node child counts: kids_begin[n] is
+    /// where node n's range of the image's edge arrays starts, and the
+    /// entry after the last node is the edge count.
+    void write_kids_begin(uint32_t* kids_begin) const noexcept
+    {
+        kids_begin[0] = 0;
+        for (uint32_t n = 0; n < node_count_; ++n) {
+            kids_begin[n + 1] = kids_begin[n] + child_count(n);
+        }
+    }
+
+    /// Copies a node's edges from its list into the image's edge arrays,
+    /// from `cursor` on.
+    void scatter_edges(uint32_t node, uint32_t cursor, Key* out_key, uint32_t* out_child) const noexcept
+    {
+        for (auto e = node_head_[node]; e != flat_trie_detail::NO_INDEX; e = edge_next_[e], ++cursor) {
+            out_key[cursor] = edge_key_[e];
+            out_child[cursor] = edge_child_[e];
+        }
+    }
+
+    /// Sorts the range [first, last) of the image's edge arrays by key,
+    /// keys and children in tandem. An insertion sort: the fanout is small
+    /// and this must not allocate.
+    static void sort_edges(uint32_t first, uint32_t last, Key* out_key, uint32_t* out_child) noexcept
+    {
+        for (auto i = first + 1; i < last; ++i) {
+            auto key = out_key[i];
+            auto child = out_child[i];
+            auto j = i;
+            for (; (j > first) && (key < out_key[j - 1]); --j) {
+                out_key[j] = out_key[j - 1];
+                out_child[j] = out_child[j - 1];
+            }
+            out_key[j] = key;
+            out_child[j] = child;
+        }
+    }
+
+    /// Writes the image's edge arrays: the CSR prefix, then per-node
+    /// scatter — a node's edges come only from its own list, so each range
+    /// fills independently, then sorts by key.
+    void write_image_edges(std::byte* base, FlatTrieImageLayout<Key, Leaf> const& at) const noexcept
+    {
+        using flat_trie_detail::at_offset;
         auto* kids_begin = at_offset<uint32_t>(base, at.kids_begin);
         auto* out_key = at_offset<Key>(base, at.edge_key);
         auto* out_child = at_offset<uint32_t>(base, at.edge_child);
-
-        // CSR prefix from per-node child counts, then per-node scatter —
-        // a node's edges come only from its own list, so each range fills
-        // independently, then sorts by key (tandem insertion sort: the
-        // fanout is small and this must not allocate).
-        kids_begin[0] = 0;
+        write_kids_begin(kids_begin);
         for (uint32_t n = 0; n < node_count_; ++n) {
-            uint32_t count = 0;
-            for (auto e = node_head_[n]; e != NO_INDEX; e = edge_next_[e]) {
-                ++count;
-            }
-            kids_begin[n + 1] = kids_begin[n] + count;
+            scatter_edges(n, kids_begin[n], out_key, out_child);
+            sort_edges(kids_begin[n], kids_begin[n + 1], out_key, out_child);
         }
-        for (uint32_t n = 0; n < node_count_; ++n) {
-            auto cursor = kids_begin[n];
-            for (auto e = node_head_[n]; e != NO_INDEX; e = edge_next_[e], ++cursor) {
-                out_key[cursor] = edge_key_[e];
-                out_child[cursor] = edge_child_[e];
-            }
-            for (auto i = kids_begin[n] + 1; i < kids_begin[n + 1]; ++i) {
-                auto key = out_key[i];
-                auto child = out_child[i];
-                auto j = i;
-                for (; (j > kids_begin[n]) && (key < out_key[j - 1]); --j) {
-                    out_key[j] = out_key[j - 1];
-                    out_child[j] = out_child[j - 1];
-                }
-                out_key[j] = key;
-                out_child[j] = child;
-            }
-        }
-        std::memcpy(base + at.present, present_, present_words(node_count_) * sizeof(uint64_t));
-        std::memcpy(base + at.node_leaf, node_leaf_, node_count_ * sizeof(Leaf));
-        return at.total;
     }
 
-  private:
+    /// Writes the image's per-node arrays: the leaf-presence bitmap and the
+    /// leaves.
+    void write_image_nodes(std::byte* base, FlatTrieImageLayout<Key, Leaf> const& at) const noexcept
+    {
+        std::memcpy(base + at.present, present_, flat_trie_detail::present_words(node_count_) * sizeof(uint64_t));
+        std::memcpy(base + at.node_leaf, node_leaf_, node_count_ * sizeof(Leaf));
+    }
+
     static constexpr auto layout(size_t max_nodes, size_t max_edges) noexcept
     {
         using namespace flat_trie_detail;
@@ -454,49 +553,17 @@ class FlatTrieView
     /// serves an invalid image. The caller keeps the bytes alive and
     /// unchanged (an mmap-ed image must be a private/read-only mapping).
     [[nodiscard]] static auto attach(std::span<std::byte const> image) noexcept -> std::optional<FlatTrieView>
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        using namespace flat_trie_detail;
-        if ((image.size() < sizeof(ImageHeader)) || ((std::bit_cast<uintptr_t>(image.data()) % image_align) != 0)) {
+    {
+        auto const header = read_header(image);
+        if (!header) {
             return std::nullopt;
         }
-        ImageHeader header{};
-        std::memcpy(&header, image.data(), sizeof header);
-        if ((header.magic != IMAGE_MAGIC) || (header.version != IMAGE_VERSION) || (header.node_count == 0) ||
-            (header.key_size != sizeof(Key)) || (header.key_align != alignof(Key)) || (header.leaf_size != sizeof(Leaf)) ||
-            (header.leaf_align != alignof(Leaf))) {
-            return std::nullopt;
-        }
-        FlatTrieImageLayout<Key, Leaf> const at(header.node_count, header.edge_count);
+        FlatTrieImageLayout<Key, Leaf> const at(header->node_count, header->edge_count);
         if (image.size() < at.total) {
             return std::nullopt;
         }
-        using flat_trie_detail::at_offset;
-        FlatTrieView view;
-        auto const* base = image.data();
-        view.node_count_ = header.node_count;
-        view.edge_count_ = header.edge_count;
-        view.kids_begin_ = at_offset<uint32_t>(base, at.kids_begin);
-        view.present_ = at_offset<uint64_t>(base, at.present);
-        view.edge_key_ = at_offset<Key>(base, at.edge_key);
-        view.edge_child_ = at_offset<uint32_t>(base, at.edge_child);
-        view.node_leaf_ = at_offset<Leaf>(base, at.node_leaf);
-        if ((view.kids_begin_[0] != 0) || (view.kids_begin_[view.node_count_] != view.edge_count_)) {
-            return std::nullopt;
-        }
-        for (uint32_t n = 0; n < view.node_count_; ++n) {
-            if (view.kids_begin_[n] > view.kids_begin_[n + 1]) {
-                return std::nullopt;
-            }
-            for (auto i = view.kids_begin_[n]; i < view.kids_begin_[n + 1]; ++i) {
-                if ((view.edge_child_[i] == 0) || (view.edge_child_[i] >= view.node_count_)) {
-                    return std::nullopt;  // a child is never the root
-                }
-                if ((i > view.kids_begin_[n]) && (!(view.edge_key_[i - 1] < view.edge_key_[i]))) {
-                    return std::nullopt;  // keys strictly sorted per node
-                }
-            }
-        }
-        return view;
+        FlatTrieView const view(image.data(), *header, at);
+        return view.is_well_formed() ? std::optional<FlatTrieView>{view} : std::nullopt;
     }
 
     /// A detached view: valid() false, resolves nothing, matches nothing.
@@ -537,6 +604,80 @@ class FlatTrieView
     }
 
   private:
+    /// A view of the arrays of the image at `base`, where its header and
+    /// layout place them. Nothing is validated here.
+    FlatTrieView(
+        std::byte const* base, flat_trie_detail::ImageHeader const& header, FlatTrieImageLayout<Key, Leaf> const& at) noexcept
+        : kids_begin_(flat_trie_detail::at_offset<uint32_t>(base, at.kids_begin))
+        , present_(flat_trie_detail::at_offset<uint64_t>(base, at.present))
+        , edge_key_(flat_trie_detail::at_offset<Key>(base, at.edge_key))
+        , edge_child_(flat_trie_detail::at_offset<uint32_t>(base, at.edge_child))
+        , node_leaf_(flat_trie_detail::at_offset<Leaf>(base, at.node_leaf))
+        , node_count_(header.node_count)
+        , edge_count_(header.edge_count)
+    {}
+
+    /// Whether a header is that of a FlatTrie<Key, Leaf> image this code
+    /// reads: the magic, the version, at least the root, and the geometry
+    /// of Key and Leaf.
+    [[nodiscard]] static constexpr auto is_header_of_this_trie(flat_trie_detail::ImageHeader const& header) noexcept -> bool
+    {
+        using namespace flat_trie_detail;
+        return (header.magic == IMAGE_MAGIC) && (header.version == IMAGE_VERSION) && (header.node_count != 0) &&
+            (header.key_size == sizeof(Key)) && (header.key_align == alignof(Key)) && (header.leaf_size == sizeof(Leaf)) &&
+            (header.leaf_align == alignof(Leaf));
+    }
+
+    /// Reads the header of an image. nullopt when the span is too short
+    /// for a header or misaligned, or the header is not this trie's.
+    [[nodiscard]] static auto read_header(std::span<std::byte const> image) noexcept -> std::optional<flat_trie_detail::ImageHeader>
+    {
+        if ((image.size() < sizeof(flat_trie_detail::ImageHeader)) ||
+            ((std::bit_cast<uintptr_t>(image.data()) % image_align) != 0)) {
+            return std::nullopt;
+        }
+        flat_trie_detail::ImageHeader header{};
+        std::memcpy(&header, image.data(), sizeof header);
+        if (!is_header_of_this_trie(header)) {
+            return std::nullopt;
+        }
+        return header;
+    }
+
+    /// Whether a node's range of the edge arrays is sound: it does not run
+    /// backwards, no child is the root or out of bounds, and the keys are
+    /// strictly sorted.
+    [[nodiscard]] auto is_node_well_formed(uint32_t node) const noexcept -> bool
+    {
+        if (kids_begin_[node] > kids_begin_[node + 1]) {
+            return false;
+        }
+        for (auto i = kids_begin_[node]; i < kids_begin_[node + 1]; ++i) {
+            if ((edge_child_[i] == 0) || (edge_child_[i] >= node_count_)) {
+                return false;  // a child is never the root
+            }
+            if ((i > kids_begin_[node]) && (!(edge_key_[i - 1] < edge_key_[i]))) {
+                return false;  // keys strictly sorted per node
+            }
+        }
+        return true;
+    }
+
+    /// Structural validation of the arrays: the child ranges start at 0
+    /// and end at the edge count, and every node's range is sound.
+    [[nodiscard]] auto is_well_formed() const noexcept -> bool
+    {
+        if ((kids_begin_[0] != 0) || (kids_begin_[node_count_] != edge_count_)) {
+            return false;
+        }
+        for (uint32_t n = 0; n < node_count_; ++n) {
+            if (!is_node_well_formed(n)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     [[nodiscard]] auto has_leaf(uint32_t node) const noexcept -> bool { return (present_[node / 64] >> (node % 64)) & 1; }
 
     [[nodiscard]] auto child_of(uint32_t node, Key const& key) const noexcept -> uint32_t

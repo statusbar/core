@@ -40,6 +40,28 @@ auto keys(std::initializer_list<std::uint64_t> ks) -> std::vector<std::uint64_t>
     return {ks};
 }
 
+using Image = std::array<std::byte, Builder::storage_size(8, 8)>;
+
+/// Writes the image of a root with the children 1 and 2, a leaf on each:
+/// three nodes and two edges. Returns the bytes written.
+auto write_two_child_image(Image& image) -> size_t
+{
+    alignas(Builder::storage_align) std::array<std::byte, Builder::storage_size(8, 8)> storage;
+    Builder t(storage, 8, 8);
+    EXPECT_TRUE(t.insert(keys({2}), 20U) == Builder::Insert::ok);
+    EXPECT_TRUE(t.insert(keys({1}), 10U) == Builder::Insert::ok);
+    return t.write_image(image);
+}
+
+/// Whether a copy of the image attaches after `value` is written at
+/// `offset`.
+auto attaches_with(Image const& image, size_t written, size_t offset, auto value) -> bool
+{
+    alignas(View::image_align) Image changed = image;
+    std::memcpy(changed.data() + offset, &value, sizeof value);
+    return View::attach(std::span<std::byte const>(changed.data(), written)).has_value();
+}
+
 }  // namespace
 
 TEST(container_flat_trie, builder_on_stack_storage)
@@ -160,6 +182,72 @@ TEST(container_flat_trie, attach_rejects_bad_images)
     View detached;
     EXPECT_FALSE(detached.valid());
     EXPECT_FALSE(detached.find(keys({1})).has_value());
+}
+
+TEST(container_flat_trie, attach_rejects_each_wrong_header_field)
+{
+    alignas(View::image_align) Image image;
+    auto const written = write_two_child_image(image);
+    EXPECT_TRUE(written > 0);
+
+    // The fields as they were written attach.
+    EXPECT_TRUE(attaches_with(image, written, 4, std::uint16_t{1}));
+    // Magic, version, then no nodes at all.
+    EXPECT_FALSE(attaches_with(image, written, 0, std::uint32_t{0}));
+    EXPECT_FALSE(attaches_with(image, written, 4, std::uint16_t{2}));
+    EXPECT_FALSE(attaches_with(image, written, 8, std::uint32_t{0}));
+    // Key size, key alignment, leaf size, leaf alignment.
+    EXPECT_FALSE(attaches_with(image, written, 16, std::uint8_t{4}));
+    EXPECT_FALSE(attaches_with(image, written, 17, std::uint8_t{4}));
+    EXPECT_FALSE(attaches_with(image, written, 18, std::uint8_t{8}));
+    EXPECT_FALSE(attaches_with(image, written, 19, std::uint8_t{8}));
+}
+
+TEST(container_flat_trie, attach_rejects_a_broken_structure)
+{
+    alignas(View::image_align) Image image;
+    auto const written = write_two_child_image(image);
+    EXPECT_TRUE(written > 0);
+    FlatTrieImageLayout<std::uint64_t, std::uint32_t> const at(3, 2);
+    auto const kids_begin = [&](size_t node) { return at.kids_begin + (node * sizeof(std::uint32_t)); };
+
+    // The values as they were written attach: the root's range is [0, 2)
+    // and its keys are 1 and 2.
+    EXPECT_TRUE(attaches_with(image, written, kids_begin(0), std::uint32_t{0}));
+    EXPECT_TRUE(attaches_with(image, written, at.edge_key, std::uint64_t{1}));
+    // The first range does not start at 0.
+    EXPECT_FALSE(attaches_with(image, written, kids_begin(0), std::uint32_t{1}));
+    // The last range does not end at the edge count.
+    EXPECT_FALSE(attaches_with(image, written, kids_begin(3), std::uint32_t{1}));
+    // A range runs backwards.
+    EXPECT_FALSE(attaches_with(image, written, kids_begin(2), std::uint32_t{1}));
+    // A child is the root, or past the last node.
+    EXPECT_FALSE(attaches_with(image, written, at.edge_child, std::uint32_t{0}));
+    EXPECT_FALSE(attaches_with(image, written, at.edge_child, std::uint32_t{3}));
+    // A node's keys are not strictly sorted.
+    EXPECT_FALSE(attaches_with(image, written, at.edge_key, std::uint64_t{2}));
+    EXPECT_FALSE(attaches_with(image, written, at.edge_key, std::uint64_t{3}));
+}
+
+TEST(container_flat_trie, a_relocated_builder_writes_the_same_image)
+{
+    alignas(Builder::storage_align) std::array<std::byte, Builder::storage_size(8, 8)> storage;
+    Builder t(storage, 8, 8);
+    EXPECT_TRUE(t.insert(keys({5, 7}), 57U) == Builder::Insert::ok);
+    EXPECT_TRUE(t.insert(keys({5, 1}), 51U) == Builder::Insert::ok);
+    EXPECT_TRUE(t.insert(keys({2}), 20U) == Builder::Insert::ok);
+    alignas(Builder::storage_align) std::array<std::byte, Builder::storage_size(16, 16)> bigger;
+    Builder grown(bigger, 16, 16, t);
+
+    alignas(View::image_align) Image first{};
+    alignas(View::image_align) Image second{};
+    auto const written = t.write_image(first);
+    EXPECT_TRUE(written > 0);
+    EXPECT_EQ(grown.write_image(second), written);
+    EXPECT_TRUE(std::memcmp(first.data(), second.data(), written) == 0);
+
+    // An image is refused by a span one byte short of it.
+    EXPECT_EQ(t.write_image(std::span<std::byte>(first.data(), written - 1)), 0U);
 }
 
 TEST(container_flat_trie, empty_and_root_leaf)

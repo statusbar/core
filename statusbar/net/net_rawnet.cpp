@@ -57,6 +57,13 @@ namespace {
 /// loop.
 inline constexpr int MAX_DRAIN_READS = 1024;
 
+/// The tag protocol identifier of an 802.1Q VLAN tag.
+inline constexpr uint16_t TPID_8021Q = 0x8100;
+
+/// The length of an Ethernet header that carries one VLAN tag: the
+/// untagged header, then TPID(2) and TCI(2).
+inline constexpr size_t TAGGED_HEADER_SIZE = ETHERNET_HEADER_SIZE + 4;
+
 }  // namespace
 
 auto RawnetContext::operator=(RawnetContext&& other) noexcept -> RawnetContext&
@@ -79,6 +86,66 @@ auto RawnetContext::operator=(RawnetContext&& other) noexcept -> RawnetContext&
         other.tx_tap_ = {};
     }
     return *this;
+}
+
+void RawnetContext::put_addresses(std::span<uint8_t> const frame, Eui48 const* const dest_mac) const noexcept
+{
+    Eui48 const& dest = (dest_mac != nullptr) ? *dest_mac : default_dest_mac_;
+    span_copy(frame.subspan(0, 6), dest.value);
+    span_copy(frame.subspan(6, 6), my_mac_.value);
+}
+
+void RawnetContext::put_ethertype(std::span<uint8_t> const frame, size_t const offset) const noexcept
+{
+    frame[offset] = static_cast<uint8_t>(ethertype_ >> 8);
+    frame[offset + 1] = static_cast<uint8_t>(ethertype_ & 0xFF);
+}
+
+auto RawnetContext::build_frame(
+    std::span<uint8_t> const buffer, Eui48 const* const dest_mac, std::span<uint8_t const> const payload) const noexcept
+    -> std::span<uint8_t const>
+{
+    put_addresses(buffer, dest_mac);
+    put_ethertype(buffer, 12);
+    size_t const payload_len = std::min(payload.size(), MAX_ETHERNET_FRAME_SIZE - ETHERNET_HEADER_SIZE);
+    span_copy(buffer.subspan(ETHERNET_HEADER_SIZE, payload_len), payload.subspan(0, payload_len));
+    return buffer.first(payload_len + ETHERNET_HEADER_SIZE);
+}
+
+auto RawnetContext::build_tagged_frame(
+    std::span<uint8_t> const buffer,
+    Eui48 const* const dest_mac,
+    std::span<uint8_t const> const payload,
+    uint16_t const tci) const noexcept -> std::span<uint8_t const>
+{
+    put_addresses(buffer, dest_mac);
+    put_vlan_tag(buffer, tci);
+    // Inner ethertype follows the tag.
+    put_ethertype(buffer, 16);
+    size_t const payload_len = std::min(payload.size(), MAX_ETHERNET_FRAME_SIZE_VLAN - TAGGED_HEADER_SIZE);
+    span_copy(buffer.subspan(TAGGED_HEADER_SIZE, payload_len), payload.subspan(0, payload_len));
+    return buffer.first(payload_len + TAGGED_HEADER_SIZE);
+}
+
+void RawnetContext::put_vlan_tag(std::span<uint8_t> const frame, uint16_t const tci) noexcept
+{
+    frame[12] = static_cast<uint8_t>(TPID_8021Q >> 8);
+    frame[13] = static_cast<uint8_t>(TPID_8021Q & 0xFF);
+    frame[14] = static_cast<uint8_t>(tci >> 8);
+    frame[15] = static_cast<uint8_t>(tci & 0xFF);
+}
+
+auto RawnetContext::vlan_tag_control(uint16_t const vlan_id, uint8_t const pcp) noexcept -> uint16_t
+{
+    return static_cast<uint16_t>((static_cast<uint16_t>(pcp & 0x07) << 13) | (vlan_id & 0x0FFF));
+}
+
+auto RawnetContext::sent_status(ssize_t const sent_len, size_t const header_size) noexcept -> StatusValue<ssize_t>
+{
+    if (sent_len < 0) {
+        return failure(send_refusal(errno));
+    }
+    return success(static_cast<ssize_t>(sent_len - static_cast<ssize_t>(header_size)));
 }
 
 //
@@ -621,21 +688,12 @@ void RawnetContext::drain_receive_queue() const noexcept
 
 #if defined(__APPLE__)
 
-[[nodiscard]] auto RawnetContext::open(
-    std::string_view interface_name, uint16_t ethertype, Eui48 const* multicast_mac, bool qdisc_bypass, bool transmit_only) noexcept
-    -> Status
-{                        // NOLINT(statusbar-block-statements) a long block that waits for a split
-    (void)qdisc_bypass;  // qdisc bypass is a Linux AF_PACKET concept; no-op on macOS BPF
+namespace {
 
-    // There is no protocol-0 trick for a /dev/bpf device: it is opened and
-    // bound to an interface to transmit at all, so it is always registered
-    // for receive. The portable part of transmit_only is the *behaviour* —
-    // no frame is ever delivered — and a drop-all read filter achieves that
-    // with the mechanism macOS does have. See the filter attach below.
-    if (transmit_only && (multicast_mac != nullptr)) {
-        return failure(NetError::invalid_argument);
-    }
-    // Find and open an available BPF device
+/// Find and open an available BPF device.
+/// @return The descriptor, or below zero when none could be opened
+auto open_bpf_device() noexcept -> int
+{
     int bpf_fd = -1;
     char dev_path[32];
     for (int i = 0; i < 255; ++i) {
@@ -648,76 +706,67 @@ void RawnetContext::drain_receive_queue() const noexcept
             continue;  // Try next device
         }
     }
+    return bpf_fd;
+}
 
-    if (bpf_fd < 0) {
-        return failure(NetError::socket_creation_failed);
-    }
-
-    // Set buffer size
-    u_int buf_len = sizeof(bpf_read_buffer_);
-    if (::ioctl(bpf_fd, BIOCSBLEN, &buf_len) < 0) {
-        ::close(bpf_fd);
-        return failure(NetError::socket_creation_failed);
-    }
-    bpf_buffer_size_ = buf_len;
-
-    // Bind to interface
+/// Bind an open BPF device to an interface.
+/// @return false when the name is too long for an interface request or the
+///         device refuses the interface
+auto bind_interface(int const bpf_fd, std::string_view const interface_name) noexcept -> bool
+{
     struct ifreq ifr{};
     if (interface_name.size() >= sizeof(ifr.ifr_name)) {
-        ::close(bpf_fd);
-        return failure(NetError::invalid_address);
+        return false;
     }
     span_copy(ifname_bytes(ifr).first(interface_name.size()), make_const_span(interface_name));
+    return ::ioctl(bpf_fd, BIOCSETIF, &ifr) >= 0;
+}
 
-    if (::ioctl(bpf_fd, BIOCSETIF, &ifr) < 0) {
-        ::close(bpf_fd);
-        return failure(NetError::invalid_address);
-    }
-
-    // Get interface index using if_nametoindex. ifname_buf is a char array
-    // for if_nametoindex; make_span(arr) views it as the underlying bytes.
-    std::array<char, IFNAMSIZ> ifname_buf{};
-    span_copy(make_span(ifname_buf).first(interface_name.size()), make_const_span(interface_name));
-    interface_index_ = static_cast<int>(if_nametoindex(ifname_buf.data()));
-
-    // Get MAC address from interface
+/// Copy the MAC address getifaddrs reports for an interface into @p mac,
+/// which is left as it is when none is reported.
+auto find_interface_mac(char const* const interface_name, Eui48& mac) noexcept -> void
+{
     struct ifaddrs* ifaddr = nullptr;
     if (::getifaddrs(&ifaddr) == 0) {
         for (struct ifaddrs const* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
             if ((ifa->ifa_addr == nullptr) || (ifa->ifa_addr->sa_family != AF_LINK)) {
                 continue;
             }
-            if (std::strncmp(ifa->ifa_name, ifname_buf.data(), IFNAMSIZ) != 0) {
+            if (std::strncmp(ifa->ifa_name, interface_name, IFNAMSIZ) != 0) {
                 continue;
             }
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) — macOS sockaddr_dl overlay
             auto* sdl = reinterpret_cast<struct sockaddr_dl*>(ifa->ifa_addr);
             if (sdl->sdl_alen == 6) {
                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) — LLADDR returns char*
-                span_copy(my_mac_.value, std::span<uint8_t const>(reinterpret_cast<uint8_t const*>(LLADDR(sdl)), 6));
+                span_copy(mac.value, std::span<uint8_t const>(reinterpret_cast<uint8_t const*>(LLADDR(sdl)), 6));
                 break;
             }
         }
         ::freeifaddrs(ifaddr);
     }
+}
 
-    // Enable immediate mode (don't wait for buffer to fill)
-    u_int immediate = 1;
-    if (::ioctl(bpf_fd, BIOCIMMEDIATE, &immediate) < 0) {
-        ::close(bpf_fd);
-        return failure(NetError::socket_creation_failed);
+/// Set one on/off option of a BPF device.
+/// @return false when the ioctl fails
+auto set_bpf_option(int const bpf_fd, unsigned long const request, u_int value) noexcept -> bool
+{
+    return ::ioctl(bpf_fd, request, &value) >= 0;
+}
+
+/// Put a BPF device in immediate mode (don't wait for buffer to fill) and
+/// in header complete mode (we provide the full Ethernet header), then ask
+/// for two things whose refusal is not critical: not to see our own
+/// packets, and promiscuous mode.
+/// @return false when immediate mode or header complete mode is refused
+auto set_capture_modes(int const bpf_fd) noexcept -> bool
+{
+    if ((!set_bpf_option(bpf_fd, BIOCIMMEDIATE, 1)) || (!set_bpf_option(bpf_fd, BIOCSHDRCMPLT, 1))) {
+        return false;
     }
 
-    // Enable header complete mode (we provide the full Ethernet header)
-    u_int hdrcmplt = 1;
-    if (::ioctl(bpf_fd, BIOCSHDRCMPLT, &hdrcmplt) < 0) {
-        ::close(bpf_fd);
-        return failure(NetError::socket_creation_failed);
-    }
-
-    // Enable "see sent" mode (we'll see our own transmissions)
-    u_int seesent = 0;                        // Don't see our own packets
-    ::ioctl(bpf_fd, BIOCSSEESENT, &seesent);  // Ignore error, not critical
+    // Don't see our own packets. Ignore error, not critical
+    (void)set_bpf_option(bpf_fd, BIOCSSEESENT, 0);
 
     // Enable promiscuous mode so multicast control traffic (ATDECC/ACMP/ADP to
     // 91:e0:f0:01:00:00, MSRP/MVRP groups) is reliably delivered to BPF. Without
@@ -727,10 +776,15 @@ void RawnetContext::drain_receive_queue() const noexcept
     // the error is ignored. This is a controller/sniffer endpoint, so seeing
     // extra traffic is harmless (the ethertype BPF filter still applies).
     ::ioctl(bpf_fd, BIOCPROMISC, nullptr);
+    return true;
+}
 
-    // Set up BPF filter. A transmit-only device gets a drop-all program, so
-    // nothing is ever queued for it; everything else gets the ethertype
-    // filter, which set_subtype_filter() may later narrow.
+/// Set up the BPF read filter. A transmit-only device gets a drop-all
+/// program, so nothing is ever queued for it; everything else gets the
+/// ethertype filter, which set_subtype_filter() may later narrow.
+/// @return false when the device refuses the program
+auto set_read_filter(int const bpf_fd, uint16_t const ethertype, bool const transmit_only) noexcept -> bool
+{
     struct bpf_insn filter[] = {
         // Load ethertype (offset 12)
         BPF_STMT(BPF_LD + BPF_H + BPF_ABS, 12),
@@ -755,11 +809,136 @@ void RawnetContext::drain_receive_queue() const noexcept
         prog.bf_insns = filter;
     }
 
-    if (::ioctl(bpf_fd, BIOCSETF, &prog) < 0) {
-        ::close(bpf_fd);
+    return ::ioctl(bpf_fd, BIOCSETF, &prog) >= 0;
+}
+
+/// One write of a frame to a BPF device, tried again when a signal
+/// interrupts it.
+/// @return What the last write() returned: below zero with errno set on
+///         failure
+auto write_frame(int const bpf_fd, std::span<uint8_t const> const frame) noexcept -> ssize_t
+{
+    ssize_t sent_len = 0;
+    do {
+        sent_len = ::write(bpf_fd, frame.data(), frame.size());
+    } while ((sent_len < 0) && (errno == EINTR));
+    return sent_len;
+}
+
+/// The BPF header at the start of the unread bytes of a read buffer, when a
+/// whole packet follows it.
+/// @return The header, or nullptr when the header or the frame it declares
+///         does not fit in the unread bytes, or when its length would not
+///         advance the walk (a corrupt header, which would loop forever)
+auto whole_packet_header(std::span<uint8_t const> const unread) noexcept -> struct bpf_hdr const*
+{
+    // Verify the BPF header itself fits in the remaining buffer before
+    // reinterpret_casting and dereferencing it.
+    if (unread.size() < sizeof(struct bpf_hdr)) {
+        return nullptr;
+    }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) — macOS BPF packet walker
+    auto const* const bh = reinterpret_cast<struct bpf_hdr const*>(unread.data());
+    size_t const total = static_cast<size_t>(bh->bh_hdrlen) + static_cast<size_t>(bh->bh_caplen);
+    return ((total > unread.size()) || (BPF_WORDALIGN(total) == 0)) ? nullptr : bh;
+}
+
+/// Copy a received frame out: its addresses to @p dest_mac and @p src_mac
+/// where those are given, and its payload, cut to the buffer's size, to
+/// @p payload_buf.
+/// @return The number of payload bytes copied
+auto copy_frame_out(
+    std::span<uint8_t const> const frame_span,
+    Eui48* const src_mac,
+    Eui48* const dest_mac,
+    std::span<uint8_t> const payload_buf) noexcept -> ssize_t
+{
+    // Extract MACs
+    if (dest_mac != nullptr) {
+        span_copy(dest_mac->value, frame_span.subspan(0, 6));
+    }
+    if (src_mac != nullptr) {
+        span_copy(src_mac->value, frame_span.subspan(6, 6));
+    }
+
+    // Copy payload
+    size_t payload_len = frame_span.size() - ETHERNET_HEADER_SIZE;
+    if (payload_len > payload_buf.size()) {
+        payload_len = payload_buf.size();
+    }
+    span_copy(payload_buf.subspan(0, payload_len), frame_span.subspan(ETHERNET_HEADER_SIZE, payload_len));
+    return static_cast<ssize_t>(payload_len);
+}
+
+}  // namespace
+
+[[nodiscard]] auto RawnetContext::open(
+    std::string_view interface_name, uint16_t ethertype, Eui48 const* multicast_mac, bool qdisc_bypass, bool transmit_only) noexcept
+    -> Status
+{
+    (void)qdisc_bypass;  // qdisc bypass is a Linux AF_PACKET concept; no-op on macOS BPF
+
+    // There is no protocol-0 trick for a /dev/bpf device: it is opened and
+    // bound to an interface to transmit at all, so it is always registered
+    // for receive. The portable part of transmit_only is the *behaviour* —
+    // no frame is ever delivered — and a drop-all read filter achieves that
+    // with the mechanism macOS does have. See set_read_filter().
+    if (transmit_only && (multicast_mac != nullptr)) {
+        return failure(NetError::invalid_argument);
+    }
+
+    int const bpf_fd = open_bpf_device();
+    if (bpf_fd < 0) {
         return failure(NetError::socket_creation_failed);
     }
 
+    if (auto const status = set_up_device(bpf_fd, interface_name, ethertype, transmit_only); !status) {
+        ::close(bpf_fd);
+        return status;
+    }
+
+    return adopt_device(bpf_fd, ethertype, multicast_mac, transmit_only);
+}
+
+auto RawnetContext::set_up_device(
+    int const bpf_fd, std::string_view const interface_name, uint16_t const ethertype, bool const transmit_only) noexcept -> Status
+{
+    if (!set_buffer_size(bpf_fd)) {
+        return failure(NetError::socket_creation_failed);
+    }
+    if (!bind_interface(bpf_fd, interface_name)) {
+        return failure(NetError::invalid_address);
+    }
+    learn_interface(interface_name);
+    bool const ready = set_capture_modes(bpf_fd) && set_read_filter(bpf_fd, ethertype, transmit_only);
+    return ready ? success() : failure(NetError::socket_creation_failed);
+}
+
+auto RawnetContext::set_buffer_size(int const bpf_fd) noexcept -> bool
+{
+    u_int buf_len = sizeof(bpf_read_buffer_);
+    if (::ioctl(bpf_fd, BIOCSBLEN, &buf_len) < 0) {
+        return false;
+    }
+    bpf_buffer_size_ = buf_len;
+    return true;
+}
+
+void RawnetContext::learn_interface(std::string_view const interface_name) noexcept
+{
+    // Get interface index using if_nametoindex. ifname_buf is a char array
+    // for if_nametoindex; make_span(arr) views it as the underlying bytes.
+    std::array<char, IFNAMSIZ> ifname_buf{};
+    span_copy(make_span(ifname_buf).first(interface_name.size()), make_const_span(interface_name));
+    interface_index_ = static_cast<int>(if_nametoindex(ifname_buf.data()));
+
+    // Get MAC address from interface
+    find_interface_mac(ifname_buf.data(), my_mac_);
+}
+
+auto RawnetContext::adopt_device(
+    int const bpf_fd, uint16_t const ethertype, Eui48 const* const multicast_mac, bool const transmit_only) noexcept -> Status
+{
     fd_ = bpf_fd;
     ethertype_ = ethertype;
     transmit_only_ = transmit_only;
@@ -810,87 +989,38 @@ void RawnetContext::close() noexcept
 }
 
 [[nodiscard]] auto RawnetContext::send(Eui48 const* dest_mac, std::span<uint8_t const> payload) noexcept -> StatusValue<ssize_t>
-{  // NOLINT(statusbar-block-statements) a frame built field by field, then sent: waits for a split
+{
     if (fd_ < 0) {
         return failure(NetError::not_connected);
     }
 
     // Build Ethernet frame
     std::array<uint8_t, MAX_ETHERNET_FRAME_SIZE> buffer{};
-    std::span<uint8_t> const buf_span{buffer};
-
-    // Destination MAC
-    Eui48 const& dest = (dest_mac != nullptr) ? *dest_mac : default_dest_mac_;
-    span_copy(buf_span.subspan(0, 6), dest.value);
-
-    // Source MAC
-    span_copy(buf_span.subspan(6, 6), my_mac_.value);
-
-    // EtherType (network byte order)
-    buffer[12] = static_cast<uint8_t>(ethertype_ >> 8);
-    buffer[13] = static_cast<uint8_t>(ethertype_ & 0xFF);
-
-    // Copy payload
-    size_t const payload_len = std::min(payload.size(), MAX_ETHERNET_FRAME_SIZE - ETHERNET_HEADER_SIZE);
-    span_copy(buf_span.subspan(ETHERNET_HEADER_SIZE, payload_len), payload.subspan(0, payload_len));
+    std::span<uint8_t const> const frame = build_frame(buffer, dest_mac, payload);
 
     // Send via BPF write
-    ssize_t sent_len = 0;
-    do {
-        sent_len = ::write(fd_, buffer.data(), payload_len + ETHERNET_HEADER_SIZE);
-    } while ((sent_len < 0) && (errno == EINTR));
-
-    if (sent_len < 0) {
-        return failure(send_refusal(errno));
-    }
-
-    return success(static_cast<ssize_t>(sent_len - ETHERNET_HEADER_SIZE));
+    return sent_status(write_frame(fd_, frame), ETHERNET_HEADER_SIZE);
 }
 
 [[nodiscard]] auto RawnetContext::send_vlan(
     Eui48 const* dest_mac, std::span<uint8_t const> payload, uint16_t vlan_id, uint8_t pcp) noexcept -> StatusValue<ssize_t>
-{  // NOLINT(statusbar-block-statements) a frame built field by field, then sent: waits for a split
+{
     if (fd_ < 0) {
         return failure(NetError::not_connected);
     }
 
-    static constexpr uint16_t TPID_8021Q = 0x8100;
-    static constexpr size_t TAGGED_HEADER_SIZE = ETHERNET_HEADER_SIZE + 4;
-
     std::array<uint8_t, MAX_ETHERNET_FRAME_SIZE_VLAN> buffer{};
-    std::span<uint8_t> const buf_span{buffer};
+    std::span<uint8_t const> const frame = build_tagged_frame(buffer, dest_mac, payload, vlan_tag_control(vlan_id, pcp));
 
-    Eui48 const& dest = (dest_mac != nullptr) ? *dest_mac : default_dest_mac_;
-    span_copy(buf_span.subspan(0, 6), dest.value);
-    span_copy(buf_span.subspan(6, 6), my_mac_.value);
-
-    uint16_t const tci = static_cast<uint16_t>((static_cast<uint16_t>(pcp & 0x07) << 13) | (vlan_id & 0x0FFF));
-    buffer[12] = static_cast<uint8_t>(TPID_8021Q >> 8);
-    buffer[13] = static_cast<uint8_t>(TPID_8021Q & 0xFF);
-    buffer[14] = static_cast<uint8_t>(tci >> 8);
-    buffer[15] = static_cast<uint8_t>(tci & 0xFF);
-    buffer[16] = static_cast<uint8_t>(ethertype_ >> 8);
-    buffer[17] = static_cast<uint8_t>(ethertype_ & 0xFF);
-
-    size_t const payload_len = std::min(payload.size(), MAX_ETHERNET_FRAME_SIZE_VLAN - TAGGED_HEADER_SIZE);
-    span_copy(buf_span.subspan(TAGGED_HEADER_SIZE, payload_len), payload.subspan(0, payload_len));
-
-    ssize_t sent_len = 0;
-    do {
-        sent_len = ::write(fd_, buffer.data(), payload_len + TAGGED_HEADER_SIZE);
-    } while ((sent_len < 0) && (errno == EINTR));
-
-    if (sent_len < 0) {
-        return failure(send_refusal(errno));
-    }
+    auto const sent = sent_status(write_frame(fd_, frame), TAGGED_HEADER_SIZE);
 
     // Egress tap: hand the exact on-wire frame (full L2, VLAN tag included) to an
     // observer. The only way to see a PACKET_QDISC_BYPASS stream's own egress.
-    if (tx_tap_) {
-        tx_tap_(std::span<uint8_t const>{buffer.data(), payload_len + TAGGED_HEADER_SIZE});
+    if (sent && tx_tap_) {
+        tx_tap_(frame);
     }
 
-    return success(static_cast<ssize_t>(sent_len - static_cast<ssize_t>(TAGGED_HEADER_SIZE)));
+    return sent;
 }
 
 [[nodiscard]] auto RawnetContext::recv(Eui48* src_mac, Eui48* dest_mac, std::span<uint8_t> payload_buf) noexcept
@@ -900,79 +1030,54 @@ void RawnetContext::close() noexcept
         return failure(NetError::not_connected);
     }
 
-    for (;;) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    for (;;) {
         // Check if we have buffered data from a previous read
-        while (bpf_read_offset_ < bpf_read_length_) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-            // Verify the BPF header itself fits in the remaining buffer before
-            // reinterpret_casting and dereferencing it.
-            if ((bpf_read_length_ - bpf_read_offset_) < sizeof(struct bpf_hdr)) {
-                break;
-            }
-            // Parse BPF header
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) — macOS BPF packet walker
-            auto* bh = reinterpret_cast<struct bpf_hdr*>(bpf_read_buffer_.data() + bpf_read_offset_);
-
-            // Verify the header-declared frame fits in the remaining buffer.
-            size_t const total = static_cast<size_t>(bh->bh_hdrlen) + static_cast<size_t>(bh->bh_caplen);
-            if (total > (bpf_read_length_ - bpf_read_offset_)) {
-                break;
-            }
-
-            uint8_t const* frame = bpf_read_buffer_.data() + bpf_read_offset_ + bh->bh_hdrlen;
-            uint32_t const caplen = bh->bh_caplen;
-
-            // Advance to next packet (BPF_WORDALIGN). Guard against the
-            // corrupt-header zero-advance case to avoid an infinite loop.
-            size_t const advance = BPF_WORDALIGN(total);
-            if (advance == 0) {
-                break;
-            }
-            bpf_read_offset_ += advance;
-
-            // Check minimum size
-            if (caplen < ETHERNET_HEADER_SIZE) {
-                continue;
-            }
-
-            // Extract MACs
-            std::span<uint8_t const> const frame_span{frame, caplen};
-            if (dest_mac != nullptr) {
-                span_copy(dest_mac->value, frame_span.subspan(0, 6));
-            }
-            if (src_mac != nullptr) {
-                span_copy(src_mac->value, frame_span.subspan(6, 6));
-            }
-
-            // Copy payload
-            size_t payload_len = caplen - ETHERNET_HEADER_SIZE;
-            if (payload_len > payload_buf.size()) {
-                payload_len = payload_buf.size();
-            }
-            span_copy(payload_buf.subspan(0, payload_len), frame_span.subspan(ETHERNET_HEADER_SIZE, payload_len));
-
-            return success(static_cast<ssize_t>(payload_len));
+        if (auto const frame = next_buffered_frame()) {
+            return success(copy_frame_out(*frame, src_mac, dest_mac, payload_buf));
         }
 
         // Need to read more from BPF
-        ssize_t n = 0;
-        do {
-            n = ::read(fd_, bpf_read_buffer_.data(), bpf_read_buffer_.size());
-        } while ((n < 0) && (errno == EINTR));
-
-        if (n < 0) {
-            if (would_block()) {
-                return failure(NetError::would_block);
-            }
-            return failure(NetError::receive_failed);
+        if (auto const filled = fill_read_buffer(); !filled) {
+            return failure(filled.error());
         }
-
-        if (n == 0) {
-            return failure(NetError::would_block);
-        }
-
-        bpf_read_offset_ = 0;
-        bpf_read_length_ = static_cast<size_t>(n);
     }
+}
+
+auto RawnetContext::next_buffered_frame() noexcept -> std::optional<std::span<uint8_t const>>
+{
+    while (bpf_read_offset_ < bpf_read_length_) {
+        std::span<uint8_t const> const unread{bpf_read_buffer_.data() + bpf_read_offset_, bpf_read_length_ - bpf_read_offset_};
+        auto const* const bh = whole_packet_header(unread);
+        if (bh == nullptr) {
+            break;
+        }
+
+        // Advance to next packet (BPF_WORDALIGN).
+        bpf_read_offset_ += BPF_WORDALIGN(static_cast<size_t>(bh->bh_hdrlen) + static_cast<size_t>(bh->bh_caplen));
+
+        // Check minimum size
+        if (bh->bh_caplen >= ETHERNET_HEADER_SIZE) {
+            return unread.subspan(bh->bh_hdrlen, bh->bh_caplen);
+        }
+    }
+    return std::nullopt;
+}
+
+auto RawnetContext::fill_read_buffer() noexcept -> Status
+{
+    ssize_t n = 0;
+    do {
+        n = ::read(fd_, bpf_read_buffer_.data(), bpf_read_buffer_.size());
+    } while ((n < 0) && (errno == EINTR));
+
+    if (n <= 0) {
+        bool const nothing_queued = (n == 0) || would_block();
+        return failure(nothing_queued ? NetError::would_block : NetError::receive_failed);
+    }
+
+    bpf_read_offset_ = 0;
+    bpf_read_length_ = static_cast<size_t>(n);
+    return success();
 }
 
 [[nodiscard]] auto RawnetContext::join_multicast(Eui48 const& /*multicast_mac*/) const noexcept -> Status

@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -281,6 +282,71 @@ class RawnetContext
     /// for every receiving socket; see there for why ETH_P_ALL.
     [[nodiscard]] auto bind_to_interface() const noexcept -> Status;
 #endif
+
+#if defined(__APPLE__)
+    /// Give the open BPF device its buffer size, its interface, its capture
+    /// modes and its read filter, in that order, and learn the interface's
+    /// index and MAC address on the way. The caller closes the device on
+    /// failure.
+    [[nodiscard]] auto set_up_device(int bpf_fd, std::string_view interface_name, uint16_t ethertype, bool transmit_only) noexcept
+        -> Status;
+
+    /// Ask the BPF device for a buffer as large as the read buffer and
+    /// remember the size it grants: false when the device refuses.
+    [[nodiscard]] auto set_buffer_size(int bpf_fd) noexcept -> bool;
+
+    /// Remember the interface's index, and its MAC address when the system
+    /// reports one.
+    void learn_interface(std::string_view interface_name) noexcept;
+
+    /// Take the set-up BPF device as this context's descriptor,
+    /// non-blocking. On failure the device is closed.
+    [[nodiscard]] auto adopt_device(int bpf_fd, uint16_t ethertype, Eui48 const* multicast_mac, bool transmit_only) noexcept
+        -> Status;
+
+    /// The next whole frame in the read buffer, the read offset moved past
+    /// it, runts skipped; nothing when the buffer is spent or its next
+    /// header is corrupt.
+    [[nodiscard]] auto next_buffered_frame() noexcept -> std::optional<std::span<uint8_t const>>;
+
+    /// One read of the BPF device into the read buffer: would_block when
+    /// nothing is queued.
+    [[nodiscard]] auto fill_read_buffer() noexcept -> Status;
+#endif
+
+    /// Put the destination address (the default destination for nullptr)
+    /// and this interface's address at the start of @p frame.
+    void put_addresses(std::span<uint8_t> frame, Eui48 const* dest_mac) const noexcept;
+
+    /// Put this context's ethertype, in network byte order, at @p offset
+    /// of @p frame.
+    void put_ethertype(std::span<uint8_t> frame, size_t offset) const noexcept;
+
+    /// Put an 802.1Q tag, TPID 0x8100 then @p tci, after the addresses of
+    /// @p frame.
+    static void put_vlan_tag(std::span<uint8_t> frame, uint16_t tci) noexcept;
+
+    /// The tag control information of an 802.1Q tag: PCP(3) | DEI(1) |
+    /// VID(12), with DEI clear.
+    [[nodiscard]] static auto vlan_tag_control(uint16_t vlan_id, uint8_t pcp) noexcept -> uint16_t;
+
+    /// Build in @p buffer the untagged Ethernet frame that carries
+    /// @p payload, cut to what a frame holds, to @p dest_mac.
+    /// @return The frame built: the start of @p buffer
+    [[nodiscard]] auto build_frame(std::span<uint8_t> buffer, Eui48 const* dest_mac, std::span<uint8_t const> payload)
+        const noexcept -> std::span<uint8_t const>;
+
+    /// Build in @p buffer the VLAN tagged Ethernet frame that carries
+    /// @p payload, cut to what a tagged frame holds, to @p dest_mac.
+    /// @return The frame built: the start of @p buffer
+    [[nodiscard]] auto build_tagged_frame(
+        std::span<uint8_t> buffer, Eui48 const* dest_mac, std::span<uint8_t const> payload, uint16_t tci) const noexcept
+        -> std::span<uint8_t const>;
+
+    /// What a send answers with after its system call: the refusal errno
+    /// names when @p sent_len is below zero, else the payload bytes sent,
+    /// which is @p sent_len less the @p header_size bytes of header.
+    [[nodiscard]] static auto sent_status(ssize_t sent_len, size_t header_size) noexcept -> StatusValue<ssize_t>;
 
     int fd_{-1};
     uint16_t ethertype_{0};

@@ -59,52 +59,81 @@ auto PcapngReader::read_packet(uint64_t* timestamp_us, Packet& packet) -> Status
 
 auto PcapngReader::read_packet(uint64_t* timestamp_us, Packet& packet, uint32_t* original_len) -> StatusValue<bool>
 {
-    while (true) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    while (true) {
+        Block block{};
+        auto const more = read_block_header(block);
+        if ((!more) || (!*more)) {
+            // An error, or the end of the file.
+            return more;
+        }
+        auto const found = read_block_body(block, timestamp_us, packet, original_len);
+        if ((!found) || (*found)) {
+            // An error, or a packet.
+            return found;
+        }
+    }
+}
+
+auto PcapngReader::read_block_header(Block& block) -> StatusValue<bool>
+{
+    if (std::feof(file_.get()) != 0) {
+        return success(false);
+    }
+    PcapngBlockHeader header{};
+    if (std::fread(&header, sizeof(header), 1, file_.get()) != 1) {
         if (std::feof(file_.get()) != 0) {
             return success(false);
         }
-        PcapngBlockHeader header{};
-        if (std::fread(&header, sizeof(header), 1, file_.get()) != 1) {
-            if (std::feof(file_.get()) != 0) {
-                return success(false);
-            }
-            return failure(PcapError::invalid_block_header);
-        }
-        uint32_t const block_type = swap_ ? swap_bytes32(header.block_type) : header.block_type;
-        uint32_t const block_length = swap_ ? swap_bytes32(header.block_length) : header.block_length;
-        if (block_length < (sizeof(header) + 4)) {
-            return failure(PcapError::invalid_block_header);
-        }
-        size_t const body_length = block_length - sizeof(header) - 4;
-        if (block_type == static_cast<uint32_t>(PcapngBlockType::InterfaceDescription)) {
-            if (!read_interface_description(body_length)) {
-                return failure(PcapError::invalid_interface_description);
-            }
-            continue;
-        }
-        if (block_type == static_cast<uint32_t>(PcapngBlockType::EnhancedPacket)) {
-            if (!read_enhanced_packet(body_length, timestamp_us, packet, original_len)) {
-                return failure(PcapError::invalid_enhanced_packet);
-            }
-            return success(true);
-        }
-        if (block_type == static_cast<uint32_t>(PcapngBlockType::SimplePacket)) {
-            if (!read_simple_packet(body_length, timestamp_us, packet, original_len)) {
-                return failure(PcapError::invalid_simple_packet);
-            }
-            return success(true);
-        }
-        if (block_type == static_cast<uint32_t>(PcapngBlockType::SectionHeader)) {
-            interfaces_.clear();
-            if ((body_length > 0) && (body_length < 1000000)) {
-                std::fseek(file_.get(), static_cast<long>(body_length + 4), SEEK_CUR);
-            }
-            continue;
-        }
-        if ((body_length > 0) && (body_length < 100000000)) {
-            std::fseek(file_.get(), static_cast<long>(body_length + 4), SEEK_CUR);
-        }
+        return failure(PcapError::invalid_block_header);
     }
+    return decode_block_header(header, block);
+}
+
+auto PcapngReader::decode_block_header(PcapngBlockHeader const& header, Block& block) const -> StatusValue<bool>
+{
+    uint32_t const block_length = swap_ ? swap_bytes32(header.block_length) : header.block_length;
+    if (block_length < (sizeof(header) + 4)) {
+        return failure(PcapError::invalid_block_header);
+    }
+    block = Block{
+        .type = swap_ ? swap_bytes32(header.block_type) : header.block_type,
+        .body_length = block_length - sizeof(header) - 4,
+    };
+    return success(true);
+}
+
+auto PcapngReader::read_block_body(Block const& block, uint64_t* timestamp_us, Packet& packet, uint32_t* original_len)
+    -> StatusValue<bool>
+{
+    if (block.type == static_cast<uint32_t>(PcapngBlockType::InterfaceDescription)) {
+        if (!read_interface_description(block.body_length)) {
+            return failure(PcapError::invalid_interface_description);
+        }
+        return success(false);
+    }
+    if (block.type == static_cast<uint32_t>(PcapngBlockType::EnhancedPacket)) {
+        if (!read_enhanced_packet(block.body_length, timestamp_us, packet, original_len)) {
+            return failure(PcapError::invalid_enhanced_packet);
+        }
+        return success(true);
+    }
+    if (block.type == static_cast<uint32_t>(PcapngBlockType::SimplePacket)) {
+        if (!read_simple_packet(block.body_length, timestamp_us, packet, original_len)) {
+            return failure(PcapError::invalid_simple_packet);
+        }
+        return success(true);
+    }
+    if (block.type == static_cast<uint32_t>(PcapngBlockType::SectionHeader)) {
+        interfaces_.clear();
+        if ((block.body_length > 0) && (block.body_length < 1000000)) {
+            std::fseek(file_.get(), static_cast<long>(block.body_length + 4), SEEK_CUR);
+        }
+        return success(false);
+    }
+    if ((block.body_length > 0) && (block.body_length < 100000000)) {
+        std::fseek(file_.get(), static_cast<long>(block.body_length + 4), SEEK_CUR);
+    }
+    return success(false);
 }
 
 auto PcapngReader::read_packet(uint64_t* timestamp_us, ieee::Eui48& da, ieee::Eui48& sa, uint16_t* ethertype, Packet& payload)
@@ -285,41 +314,52 @@ auto PcapngReader::relative_timestamp_us(uint64_t timestamp) -> uint64_t
 }
 
 auto PcapngReader::read_simple_packet(size_t body_length, uint64_t* timestamp_us, Packet& packet, uint32_t* original_len) -> bool
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    if (body_length < sizeof(PcapngSimplePacketBody)) {
+{
+    auto const wire_len = read_spb_wire_length(body_length);
+    if (!wire_len) {
         return false;
     }
-    PcapngSimplePacketBody spb{};
-    if (std::fread(&spb, sizeof(spb), 1, file_.get()) != 1) {
-        return false;
-    }
-    uint32_t const wire_len = swap_ ? swap_bytes32(spb.original_length) : spb.original_length;
     if (original_len != nullptr) {
-        *original_len = wire_len;
+        *original_len = *wire_len;
     }
-    uint32_t captured_len = static_cast<uint32_t>(body_length - sizeof(spb));
+    if (!read_spb_bytes(spb_captured_length(body_length, *wire_len), packet)) {
+        return false;
+    }
+    *timestamp_us = 0;
+    return true;
+}
+
+auto PcapngReader::read_spb_wire_length(size_t body_length) -> std::optional<uint32_t>
+{
+    PcapngSimplePacketBody spb{};
+    if ((body_length < sizeof(spb)) || (std::fread(&spb, sizeof(spb), 1, file_.get()) != 1)) {
+        return std::nullopt;
+    }
+    return swap_ ? swap_bytes32(spb.original_length) : spb.original_length;
+}
+
+auto PcapngReader::spb_captured_length(size_t body_length, uint32_t wire_len) const -> uint32_t
+{
+    uint32_t captured_len = static_cast<uint32_t>(body_length - sizeof(PcapngSimplePacketBody));
     if ((!interfaces_.empty()) && (captured_len > interfaces_[0].snap_length)) {
         captured_len = interfaces_[0].snap_length;
     }
     if (captured_len > wire_len) {
         captured_len = wire_len;
     }
+    return captured_len;
+}
+
+auto PcapngReader::read_spb_bytes(uint32_t captured_len, Packet& packet) -> bool
+{
     if (captured_len > 65535) {
         return false;
     }
     packet.resize(captured_len);
-    if (captured_len > 0) {
-        if (std::fread(packet.data(), captured_len, 1, file_.get()) != 1) {
-            return false;
-        }
+    if ((captured_len > 0) && (std::fread(packet.data(), captured_len, 1, file_.get()) != 1)) {
+        return false;
     }
-    uint32_t const padded_len = align_to_4(captured_len);
-    uint32_t const padding = padded_len - captured_len;
-    if (padding > 0) {
-        std::fseek(file_.get(), static_cast<long>(padding), SEEK_CUR);
-    }
-    std::fseek(file_.get(), 4, SEEK_CUR);
-    *timestamp_us = 0;
+    skip_to_next_block(0, align_to_4(captured_len) - captured_len);
     return true;
 }
 

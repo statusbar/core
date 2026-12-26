@@ -84,6 +84,26 @@ class PcapngReader
         : interfaces_{memory_resource != nullptr ? memory_resource : std::pmr::get_default_resource()}
     {}
 
+    /// A block header as read: the type and the length of the body between
+    /// the header and the trailing length.
+    struct Block
+    {
+        uint32_t type;
+        size_t body_length;
+    };
+
+    /// Reads the next block header into @p block.
+    /// @return true for a block, false at the end of the file.
+    [[nodiscard]] auto read_block_header(Block& block) -> StatusValue<bool>;
+    /// Sets @p block from a header in the file's byte order. Fails for a
+    /// block length too short to hold the header and the trailing length.
+    [[nodiscard]] auto decode_block_header(PcapngBlockHeader const& header, Block& block) const -> StatusValue<bool>;
+    /// Reads the body of a block: a packet into @p packet, an interface
+    /// description or a section header into this reader, and any other
+    /// block not at all.
+    /// @return true when the block was a packet.
+    [[nodiscard]] auto read_block_body(Block const& block, uint64_t* timestamp_us, Packet& packet, uint32_t* original_len)
+        -> StatusValue<bool>;
     [[nodiscard]] auto read_interface_description(size_t body_length) -> bool;
     [[nodiscard]] auto read_interface_body(InterfaceInfo& info) -> bool;
 
@@ -120,6 +140,15 @@ class PcapngReader
     [[nodiscard]] auto relative_timestamp_us(uint64_t timestamp) -> uint64_t;
     [[nodiscard]] auto read_simple_packet(size_t body_length, uint64_t* timestamp_us, Packet& packet, uint32_t* original_len)
         -> bool;
+    /// Reads the SPB's fixed part and returns the packet's length on the
+    /// wire; nullopt when the body is too short for it or the read fails.
+    [[nodiscard]] auto read_spb_wire_length(size_t body_length) -> std::optional<uint32_t>;
+    /// The number of packet bytes an SPB holds: what its body has room
+    /// for, cut to the first interface's snap length and to @p wire_len.
+    [[nodiscard]] auto spb_captured_length(size_t body_length, uint32_t wire_len) const -> uint32_t;
+    /// Reads an SPB's packet bytes into @p packet, then steps over the
+    /// padding and the trailing length.
+    [[nodiscard]] auto read_spb_bytes(uint32_t captured_len, Packet& packet) -> bool;
 
     FilePtr file_{nullptr, [](FILE*) -> void {}};
     std::string filename_;

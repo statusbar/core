@@ -61,6 +61,19 @@ namespace {
     return success();
 }
 
+/// The record header of a packet: its time split into seconds and
+/// microseconds, the number of bytes kept and the number that were on the
+/// wire.
+[[nodiscard]] auto make_record_header(uint64_t timestamp_us, size_t captured_len, size_t original_len) noexcept -> RecordHeader
+{
+    RecordHeader rec_header{};
+    rec_header.ts_sec = static_cast<uint32_t>(timestamp_us / 1000000);
+    rec_header.ts_usec = static_cast<uint32_t>(timestamp_us % 1000000);
+    rec_header.incl_len = static_cast<int32_t>(captured_len);
+    rec_header.orig_len = static_cast<int32_t>(original_len);
+    return rec_header;
+}
+
 }  // namespace
 
 auto FileWriter::open(std::string const& filename) -> StatusValue<FileWriter>
@@ -97,18 +110,14 @@ auto FileWriter::write_packet(uint64_t timestamp_us, std::span<uint8_t const> pa
 }
 
 auto FileWriter::write_packet(uint64_t timestamp_us, std::span<uint8_t const> packet, uint32_t original_len) -> Status
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     if (original_len < packet.size()) {
         return failure(PcapError::invalid_original_length);
     }
     // Any length is written, including one too short to hold an Ethernet
     // header. A runt or a truncated frame is a wire event, and usually the
     // reason someone opened a capture; pcap has no minimum record length.
-    RecordHeader rec_header{};
-    rec_header.ts_sec = static_cast<uint32_t>(timestamp_us / 1000000);
-    rec_header.ts_usec = static_cast<uint32_t>(timestamp_us % 1000000);
-    rec_header.incl_len = static_cast<int32_t>(packet.size());
-    rec_header.orig_len = static_cast<int32_t>(original_len);
+    auto const rec_header = make_record_header(timestamp_us, packet.size(), original_len);
     if (std::fwrite(&rec_header, sizeof(rec_header), 1, file_.get()) != 1) {
         return failure(PcapError::file_write_failed);
     }
@@ -124,11 +133,7 @@ auto FileWriter::write_packet(
     uint64_t timestamp_us, ieee::Eui48 const& da, ieee::Eui48 const& sa, uint16_t ethertype, std::span<uint8_t const> payload)
     -> Status
 {
-    RecordHeader rec_header{};
-    rec_header.ts_sec = static_cast<uint32_t>(timestamp_us / 1000000);
-    rec_header.ts_usec = static_cast<uint32_t>(timestamp_us % 1000000);
-    rec_header.incl_len = static_cast<int32_t>(payload.size() + 14);
-    rec_header.orig_len = rec_header.incl_len;
+    auto const rec_header = make_record_header(timestamp_us, payload.size() + 14, payload.size() + 14);
     if (std::fwrite(&rec_header, sizeof(rec_header), 1, file_.get()) != 1) {
         return failure(PcapError::file_write_failed);
     }

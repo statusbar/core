@@ -125,6 +125,14 @@ class PcapReplayDriver
         : reader_(std::move(reader))
     {}
 
+    /// Read the next packet's addresses, time and outer ethertype into a
+    /// cleared `out.frame`, and its payload into payload_storage_.
+    /// @return true for a packet, false at the end of the capture.
+    [[nodiscard]] auto read_frame(ReplayEvent& out, uint64_t& ts_us, uint16_t& outer_ethertype) -> StatusValue<bool>;
+    /// Count the packet read_frame() read, give `out` its time, payload
+    /// and ethertype, and move current_time() to it.
+    auto deliver(ReplayEvent& out, uint64_t ts_us, uint16_t outer_ethertype) -> void;
+
     PcapngReader reader_;
     ReplayTime current_time_{};
     Stats stats_{};

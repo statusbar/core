@@ -3037,4 +3037,158 @@ TEST(pcapng_tsresol, no_option_means_microseconds)
     EXPECT_EQ(offset, 1500U);
 }
 
+//
+// PcapngReader: simple packets, sections and blocks it does not know
+//
+
+namespace {
+
+void append(std::vector<uint8_t>& file, std::vector<uint8_t> const& block)
+{
+    file.insert(file.end(), block.begin(), block.end());
+}
+
+/// An Ethernet IDB with the given snap length and no options.
+[[nodiscard]] auto interface_block_with_snap_length(uint32_t snap_length) -> std::vector<uint8_t>
+{
+    std::vector<uint8_t> body;
+    put(body, static_cast<uint16_t>(LinkType::Ethernet));
+    put(body, uint16_t{0});
+    put(body, snap_length);
+    put(body, uint16_t{0});  // opt_endofopt
+    put(body, uint16_t{0});
+    return pcapng_block(PcapngBlockType::InterfaceDescription, body);
+}
+
+/// An SPB: the original length, then the bytes padded to 4.
+[[nodiscard]] auto simple_packet_block(uint32_t original_length, std::vector<uint8_t> bytes) -> std::vector<uint8_t>
+{
+    std::vector<uint8_t> body;
+    put(body, original_length);
+    bytes.resize(align_to_4(static_cast<uint32_t>(bytes.size())), 0);
+    body.insert(body.end(), bytes.begin(), bytes.end());
+    return pcapng_block(PcapngBlockType::SimplePacket, body);
+}
+
+[[nodiscard]] auto write_bytes(std::string const& path, std::vector<uint8_t> const& bytes) -> bool
+{
+    std::FILE* f = std::fopen(path.c_str(), "wb");
+    if (f == nullptr) {
+        return false;
+    }
+    bool const written = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    (void)std::fclose(f);
+    return written;
+}
+
+}  // namespace
+
+TEST(pcapng_reader, simple_packets_sections_and_blocks_it_does_not_know)
+{
+    statusbar::test::TempDir const scratch{"pcap-test"};
+    std::string const path = (scratch.path() / "simple.pcapng").string();
+    std::vector<uint8_t> file;
+    append(file, section_header_block());
+    append(file, interface_block_with_snap_length(6));
+    // A block of no known type is stepped over.
+    append(file, pcapng_block(static_cast<PcapngBlockType>(0x00000BAD), {1, 2, 3, 4, 5, 6, 7, 8}));
+    // Eight bytes in the block; the snap length allows 6 and the wire had 5.
+    append(file, simple_packet_block(5, {10, 11, 12, 13, 14}));
+    // Cut by the snap length alone.
+    append(file, simple_packet_block(100, {20, 21, 22, 23, 24, 25}));
+    // A new section forgets the interfaces, and with them the snap length.
+    append(file, section_header_block());
+    append(file, simple_packet_block(8, {30, 31, 32, 33, 34, 35, 36, 37}));
+    EXPECT_TRUE(write_bytes(path, file));
+
+    auto rdr = PcapngReader::open(path);
+    EXPECT_TRUE(rdr.has_value());
+    uint64_t timestamp = 99;
+    uint32_t original = 0;
+    Packet packet;
+
+    auto first = rdr->read_packet(&timestamp, packet, &original);
+    EXPECT_TRUE(first.has_value() && *first);
+    EXPECT_EQ(timestamp, 0U);
+    EXPECT_EQ(original, 5U);
+    EXPECT_EQ(packet.size(), 5U);
+    EXPECT_EQ(packet[4], 14);
+
+    auto second = rdr->read_packet(&timestamp, packet, &original);
+    EXPECT_TRUE(second.has_value() && *second);
+    EXPECT_EQ(original, 100U);
+    EXPECT_EQ(packet.size(), 6U);
+    EXPECT_EQ(packet[5], 25);
+
+    auto third = rdr->read_packet(&timestamp, packet, &original);
+    EXPECT_TRUE(third.has_value() && *third);
+    EXPECT_EQ(original, 8U);
+    EXPECT_EQ(packet.size(), 8U);
+    EXPECT_EQ(packet[7], 37);
+
+    auto end = rdr->read_packet(&timestamp, packet, &original);
+    EXPECT_TRUE(end.has_value());
+    EXPECT_FALSE(*end);
+}
+
+TEST(pcapng_reader, a_block_shorter_than_its_own_header_is_refused)
+{
+    statusbar::test::TempDir const scratch{"pcap-test"};
+    std::string const path = (scratch.path() / "short-block.pcapng").string();
+    std::vector<uint8_t> file;
+    append(file, section_header_block());
+    put(file, static_cast<uint32_t>(PcapngBlockType::SimplePacket));
+    put(file, uint32_t{8});
+    EXPECT_TRUE(write_bytes(path, file));
+
+    auto rdr = PcapngReader::open(path);
+    EXPECT_TRUE(rdr.has_value());
+    uint64_t timestamp = 0;
+    Packet packet;
+    auto step = rdr->read_packet(&timestamp, packet);
+    EXPECT_FALSE(step.has_value());
+    EXPECT_TRUE(step.error() == make_error_code(PcapError::invalid_block_header));
+}
+
+TEST(pcapng_reader, a_simple_packet_without_its_length_is_refused)
+{
+    statusbar::test::TempDir const scratch{"pcap-test"};
+    std::string const path = (scratch.path() / "short-simple.pcapng").string();
+    std::vector<uint8_t> file;
+    append(file, section_header_block());
+    append(file, pcapng_block(PcapngBlockType::SimplePacket, {}));
+    EXPECT_TRUE(write_bytes(path, file));
+
+    auto rdr = PcapngReader::open(path);
+    EXPECT_TRUE(rdr.has_value());
+    uint64_t timestamp = 7;
+    Packet packet;
+    auto step = rdr->read_packet(&timestamp, packet);
+    EXPECT_FALSE(step.has_value());
+    EXPECT_TRUE(step.error() == make_error_code(PcapError::invalid_simple_packet));
+    EXPECT_EQ(timestamp, 7U);
+}
+
+TEST(pcapng_reader, stray_bytes_after_the_last_block_end_the_file)
+{
+    statusbar::test::TempDir const scratch{"pcap-test"};
+    std::string const path = (scratch.path() / "stray.pcapng").string();
+    std::vector<uint8_t> file;
+    append(file, section_header_block());
+    append(file, simple_packet_block(4, {1, 2, 3, 4}));
+    file.insert(file.end(), {9, 9, 9});
+    EXPECT_TRUE(write_bytes(path, file));
+
+    auto rdr = PcapngReader::open(path);
+    EXPECT_TRUE(rdr.has_value());
+    uint64_t timestamp = 0;
+    Packet packet;
+    auto first = rdr->read_packet(&timestamp, packet);
+    EXPECT_TRUE(first.has_value() && *first);
+    EXPECT_EQ(packet.size(), 4U);
+    auto end = rdr->read_packet(&timestamp, packet);
+    EXPECT_TRUE(end.has_value());
+    EXPECT_FALSE(*end);
+}
+
 TEST_MAIN(statusbar_pcap, pcap_test)

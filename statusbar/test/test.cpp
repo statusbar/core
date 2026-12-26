@@ -91,13 +91,23 @@ auto TestRegister::run(std::vector<TestInfo> const& infos) -> bool
     return r;
 }
 
+namespace {
+
+// Set the counts of tests run, failed, passed and skipped back to zero.
+void reset_counts() noexcept
+{
+    TestRegister::g_test_count = 0;
+    TestRegister::g_test_failed = 0;
+    TestRegister::g_test_passed = 0;
+    TestRegister::g_test_skipped = 0;
+}
+
+}  // namespace
+
 auto TestRegister::run_section(char const* section) -> int
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     bool r = true;
-    g_test_count = 0;
-    g_test_failed = 0;
-    g_test_passed = 0;
-    g_test_skipped = 0;
+    reset_counts();
     std::println("Running Section {} tests...\n", section != nullptr ? section : "ALL");
     for (auto const info : tests) {
         if ((nullptr == section) || section_matches(info.section, section)) {

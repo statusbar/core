@@ -106,19 +106,33 @@ void print_usage(char const* program_name, statusbar::args::ArgumentSpecs const&
 #endif
 }
 
-/// Log a one-line packet summary, optionally with hex dump
-auto log_packet(std::span<uint8_t const> data, int64_t timestamp_ns, int64_t& first_timestamp_ns, bool verbose) -> void
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+/// Seconds from the first packet's timestamp to this one's. The first
+/// timestamp seen is remembered in first_timestamp_ns.
+auto relative_seconds(int64_t timestamp_ns, int64_t& first_timestamp_ns) -> double
+{
     if (first_timestamp_ns == 0) {
         first_timestamp_ns = timestamp_ns;
     }
-    double rel_sec = static_cast<double>(timestamp_ns - first_timestamp_ns) / 1'000'000'000.0;
+    return static_cast<double>(timestamp_ns - first_timestamp_ns) / 1'000'000'000.0;
+}
 
-    if (data.size() < 14) {
-        std::println(stderr, "[{:10.6f}] <short frame {} bytes>", rel_sec, data.size());
-        return;
+/// Log the first 64 bytes of a frame as hex, 16 bytes to a line
+auto log_hex_dump(std::span<uint8_t const> data) -> void
+{
+    size_t const dump_len = std::min(data.size(), size_t{64});
+    for (size_t i = 0; i < dump_len; i += 16) {
+        std::print(stderr, "  {:04x}: ", i);
+        for (size_t j = i; (j < (i + 16)) && (j < dump_len); ++j) {
+            std::print(stderr, "{:02x} ", data[j]);
+        }
+        std::println(stderr, "");
     }
+}
 
+/// Log one line for a frame of at least 14 bytes: time, source and
+/// destination address, ethertype name and length
+auto log_summary(std::span<uint8_t const> data, double rel_sec) -> void
+{
     auto const* dst = data.data();
     auto const* src = data.data() + 6;
     uint16_t const ethertype = static_cast<uint16_t>((data[12] << 8) | data[13]);
@@ -142,31 +156,85 @@ auto log_packet(std::span<uint8_t const> data, int64_t timestamp_ns, int64_t& fi
         dst[5],
         statusbar::ieee::ethertype_name(ethertype).view(),
         data.size());
+}
+
+/// Log a one-line packet summary, optionally with hex dump
+auto log_packet(std::span<uint8_t const> data, int64_t timestamp_ns, int64_t& first_timestamp_ns, bool verbose) -> void
+{
+    double const rel_sec = relative_seconds(timestamp_ns, first_timestamp_ns);
+
+    if (data.size() < 14) {
+        std::println(stderr, "[{:10.6f}] <short frame {} bytes>", rel_sec, data.size());
+        return;
+    }
+
+    log_summary(data, rel_sec);
 
     if (verbose) {
-        size_t const dump_len = std::min(data.size(), size_t{64});
-        for (size_t i = 0; i < dump_len; i += 16) {
-            std::print(stderr, "  {:04x}: ", i);
-            for (size_t j = i; (j < (i + 16)) && (j < dump_len); ++j) {
-                std::print(stderr, "{:02x} ", data[j]);
-            }
-            std::println(stderr, "");
+        log_hex_dump(data);
+    }
+}
+
+/// What a monitor run has seen so far
+struct MonitorProgress
+{
+    int64_t first_timestamp_ns{0};
+    uint64_t packet_count{0};
+};
+
+/// Log one received frame and count it
+template <typename Guard>
+auto log_and_count(Guard& guard, MonitorProgress& progress, bool verbose) -> void
+{
+    log_packet(guard.buffer(), guard.timestamp_ns(), progress.first_timestamp_ns, verbose);
+    ++progress.packet_count;
+}
+
+/// Log every frame the port holds in the current receive cycle.
+/// @return The exit code when the monitor is to stop (a receive error, or
+///         max_count packets reached), nothing when the cycle is drained
+template <EthernetPort Port>
+auto log_received(Port& port, MonitorProgress& progress, bool verbose, uint64_t max_count) -> std::optional<int>
+{
+    while (true) {
+        auto guard_result = rx_guard(port);
+        if (!guard_result) {
+            std::println(stderr, "Error: rx_guard() failed: {}", guard_result.error().message());
+            return 1;
+        }
+        auto& maybe_guard = *guard_result;
+        if (!maybe_guard) {
+            return std::nullopt;
+        }
+
+        // Guard auto-releases on scope exit; explicit release is optional
+        log_and_count(*maybe_guard, progress, verbose);
+
+        if ((max_count > 0) && (progress.packet_count >= max_count)) {
+            std::println(stderr, "\nReached {} packets, stopping.", max_count);
+            return 0;
         }
     }
 }
 
-/// Generic RX monitor loop — works with any EthernetPort backend.
+/// Say which interface is monitored and how the monitor stops
 template <EthernetPort Port>
-auto run_monitor(Port& port, statusbar::itc::StopToken& stop, bool verbose, uint64_t max_count) -> int
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+auto print_monitor_banner(Port const& port, uint64_t max_count) -> void
+{
     std::println(stderr, "Monitoring on interface (MAC: {})", statusbar::ieee::to_string(port.hardware_address()).view());
     if (max_count > 0) {
         std::println(stderr, "Will stop after {} packets", max_count);
     }
     std::println(stderr, "Press Ctrl+C to stop");
+}
 
-    int64_t first_timestamp_ns = 0;
-    uint64_t packet_count = 0;
+/// Generic RX monitor loop — works with any EthernetPort backend.
+template <EthernetPort Port>
+auto run_monitor(Port& port, statusbar::itc::StopToken& stop, bool verbose, uint64_t max_count) -> int
+{
+    print_monitor_banner(port, max_count);
+
+    MonitorProgress progress;
 
     struct pollfd pfd{.fd = port.fd(), .events = POLLIN, .revents = 0};
 
@@ -182,26 +250,8 @@ auto run_monitor(Port& port, statusbar::itc::StopToken& stop, bool verbose, uint
 
         port.begin_cycle();
 
-        while (true) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-            auto guard_result = rx_guard(port);
-            if (!guard_result) {
-                std::println(stderr, "Error: rx_guard() failed: {}", guard_result.error().message());
-                return 1;
-            }
-            auto& maybe_guard = *guard_result;
-            if (!maybe_guard) {
-                break;
-            }
-
-            log_packet(maybe_guard->buffer(), maybe_guard->timestamp_ns(), first_timestamp_ns, verbose);
-            ++packet_count;
-
-            // Guard auto-releases on scope exit; explicit release is optional
-
-            if ((max_count > 0) && (packet_count >= max_count)) {
-                std::println(stderr, "\nReached {} packets, stopping.", max_count);
-                return 0;
-            }
+        if (auto const exit_code = log_received(port, progress, verbose, max_count); exit_code) {
+            return *exit_code;
         }
 
         if (auto s = port.end_cycle(); !s) {
@@ -210,7 +260,7 @@ auto run_monitor(Port& port, statusbar::itc::StopToken& stop, bool verbose, uint
         }
     }
 
-    std::println(stderr, "\nStopped. {} packets captured.", packet_count);
+    std::println(stderr, "\nStopped. {} packets captured.", progress.packet_count);
     return 0;
 }
 

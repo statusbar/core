@@ -25,8 +25,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <optional>
 #include <print>
 #include <string>
+#include <utility>
 
 #include <sys/socket.h>
 
@@ -146,10 +148,110 @@ auto print_usage(char const* program_name) -> void
     std::println(stderr, "  echo -n 'Hello World 12345' | nc -u <host> <port>");
 }
 
+/// What the command line asks of the echo server
+struct EchoOptions
+{
+    std::string bind_host;
+    std::string bind_port;
+    int dscp{-1};
+};
+
+/// Read the bind address, the port and the DSCP value from the configuration.
+/// @return The options, or nothing after saying what is missing or invalid
+auto echo_options(statusbar::config::Config const& config, char const* program_name) -> std::optional<EchoOptions>
+{
+    // Get required values
+    auto bind_opt = config.get_string("bind");
+    auto port_opt = config.get_integer("port");
+
+    if ((!bind_opt) || (!port_opt)) {
+        std::println(stderr, "Error: --bind and --port are required\n");
+        print_usage(program_name);
+        return std::nullopt;
+    }
+
+    EchoOptions options{
+        .bind_host = std::string{*bind_opt},
+        .bind_port = std::to_string(*port_opt),
+        .dscp = static_cast<int>(config.get_integer("dscp", -1)),
+    };
+
+    // Validate DSCP if specified
+    if (!is_valid_dscp(options.dscp)) {
+        std::println(stderr, "Error: DSCP must be between 0 and 63");
+        return std::nullopt;
+    }
+    return options;
+}
+
+/// Say where the server listens, with which DSCP, and how it stops
+auto print_banner(SocketAddress const& address, int dscp) -> void
+{
+    std::println(stderr, "UDP echo server listening on {}", address.to_string());
+    if (dscp >= 0) {
+        std::println(stderr, "DSCP: {} (TOS: {:#04X})", dscp, dscp << 2);
+    }
+    std::println(stderr, "Press Ctrl+C to stop");
+}
+
+/// Bind the echo socket the options ask for.
+/// @return The handler, or nullptr after saying why there is none
+auto make_handler(EchoOptions const& options) -> std::unique_ptr<EchoUdpPollable>
+{
+    // Parse bind address (SocketDatagram for UDP)
+    auto addr_result = SocketAddress::from_string(options.bind_host, options.bind_port, SocketDatagram);
+    if (!addr_result) {
+        std::println(stderr, "Error: Invalid address '{}:{}'", options.bind_host, options.bind_port);
+        return nullptr;
+    }
+
+    // Create handler with optional DSCP
+    auto handler_ptr = std::make_unique<EchoUdpPollable>(*addr_result, options.dscp);
+
+    if (handler_ptr->fd() < 0) {
+        std::println(stderr, "Error: Failed to create UDP socket on {}:{}", options.bind_host, options.bind_port);
+        return nullptr;
+    }
+
+    print_banner(*addr_result, options.dscp);
+    return handler_ptr;
+}
+
+/// Echo datagrams until the stop signal
+auto serve(std::unique_ptr<EchoUdpPollable> handler_ptr) -> void
+{
+    // Create reactor and run
+    auto& stop = statusbar::itc::install_stop_signal();
+    MessageReactor reactor{stop, monotonic_ns, 100};
+    reactor.add(std::move(handler_ptr));
+
+    reactor.run();
+
+    std::println(stderr, "\nShutting down...");
+}
+
+/// Run the echo server the configuration describes.
+/// @return The process exit code
+auto run(statusbar::config::Config const& config, char const* program_name) -> int
+{
+    auto const options = echo_options(config, program_name);
+    if (!options) {
+        return 1;
+    }
+
+    auto handler_ptr = make_handler(*options);
+    if (!handler_ptr) {
+        return 1;
+    }
+
+    serve(std::move(handler_ptr));
+    return 0;
+}
+
 }  // namespace
 
 auto main(int argc, char** argv) -> int
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     statusbar::config::Config config;
     auto remaining = config.apply_cli_overrides(argc, argv);
 
@@ -159,55 +261,5 @@ auto main(int argc, char** argv) -> int
         return 0;
     }
 
-    // Get required values
-    auto bind_opt = config.get_string("bind");
-    auto port_opt = config.get_integer("port");
-
-    if ((!bind_opt) || (!port_opt)) {
-        std::println(stderr, "Error: --bind and --port are required\n");
-        print_usage(argv[0]);
-        return 1;
-    }
-
-    std::string bind_host{*bind_opt};
-    std::string bind_port = std::to_string(*port_opt);
-    int dscp = static_cast<int>(config.get_integer("dscp", -1));
-
-    // Validate DSCP if specified
-    if (!is_valid_dscp(dscp)) {
-        std::println(stderr, "Error: DSCP must be between 0 and 63");
-        return 1;
-    }
-
-    // Parse bind address (SocketDatagram for UDP)
-    auto addr_result = SocketAddress::from_string(bind_host, bind_port, SocketDatagram);
-    if (!addr_result) {
-        std::println(stderr, "Error: Invalid address '{}:{}'", bind_host, bind_port);
-        return 1;
-    }
-
-    // Create handler with optional DSCP
-    auto handler_ptr = std::make_unique<EchoUdpPollable>(*addr_result, dscp);
-
-    if (handler_ptr->fd() < 0) {
-        std::println(stderr, "Error: Failed to create UDP socket on {}:{}", bind_host, bind_port);
-        return 1;
-    }
-
-    std::println(stderr, "UDP echo server listening on {}", addr_result->to_string());
-    if (dscp >= 0) {
-        std::println(stderr, "DSCP: {} (TOS: {:#04X})", dscp, dscp << 2);
-    }
-    std::println(stderr, "Press Ctrl+C to stop");
-
-    // Create reactor and run
-    auto& stop = statusbar::itc::install_stop_signal();
-    MessageReactor reactor{stop, monotonic_ns, 100};
-    reactor.add(std::move(handler_ptr));
-
-    reactor.run();
-
-    std::println(stderr, "\nShutting down...");
-
-    return 0;
+    return run(config, argv[0]);
 }

@@ -69,7 +69,7 @@ auto get_interface_index(int sock, char const* interface_name) -> int
 /// @return Status indicating success or failure
 auto set_promiscuous(int sock, int interface_index, bool enable) -> Status
 {
-    if (sock != -1 && interface_index != -1) {
+    if ((sock != -1) && (interface_index != -1)) {
         struct packet_mreq mreq{};
         mreq.mr_ifindex = interface_index;
         mreq.mr_type = PACKET_MR_PROMISC;
@@ -122,7 +122,7 @@ auto BpfDeviceLinux::receive_pdus() -> Status
     ssize_t const bytes_read = ::recv(file_descriptor(), buffer.get(), buffer_size, 0);
 
     if (bytes_read < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+        if ((errno == EAGAIN) || (errno == EWOULDBLOCK) || (errno == EINTR)) {
             return success();
         }
         mutable_statistics().read_errors++;

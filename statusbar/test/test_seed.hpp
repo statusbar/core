@@ -33,7 +33,7 @@ inline constexpr uint64_t DEFAULT_SEED = 0x5EED'5EED'5EED'5EEDULL;
 {
     uint64_t value = 0;
     auto const [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    bool const all_of_it = error == std::errc{} && end == text.data() + text.size();
+    bool const all_of_it = (error == std::errc{}) && (end == (text.data() + text.size()));
     return all_of_it ? std::optional{value} : std::nullopt;
 }
 
@@ -43,7 +43,7 @@ inline constexpr uint64_t DEFAULT_SEED = 0x5EED'5EED'5EED'5EEDULL;
 [[nodiscard]] inline auto seed() -> uint64_t
 {
     char const* const told = std::getenv("STATUSBAR_TEST_SEED");
-    if (told == nullptr || *told == '\0') {
+    if ((told == nullptr) || (*told == '\0')) {
         return DEFAULT_SEED;
     }
     auto const value = seed_from_text(told);

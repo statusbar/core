@@ -15,7 +15,7 @@ namespace {
 [[nodiscard]] auto needs_quoting(std::string_view field) noexcept -> bool
 {
     for (char const c : field) {
-        if (c == ',' || c == '"' || c == '\n' || c == '\r') {
+        if ((c == ',') || (c == '"') || (c == '\n') || (c == '\r')) {
             return true;
         }
     }
@@ -37,23 +37,23 @@ namespace {
         return false;
     }
     char const c = field.front();
-    return c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r';
+    return (c == '=') || (c == '+') || (c == '-') || (c == '@') || (c == '\t') || (c == '\r');
 }
 
 [[nodiscard]] auto write_escaped_field(std::FILE* fp, std::string_view field) -> bool
 {
     bool const formula_guard = starts_with_formula_trigger(field);
-    if (!needs_quoting(field) && !formula_guard) {
+    if ((!needs_quoting(field)) && (!formula_guard)) {
         return std::fwrite(field.data(), 1, field.size(), fp) == field.size();
     }
     if (std::fputc('"', fp) == EOF) {
         return false;
     }
-    if (formula_guard && std::fputc('\'', fp) == EOF) {
+    if (formula_guard && (std::fputc('\'', fp) == EOF)) {
         return false;
     }
     for (char const c : field) {
-        if (c == '"' && std::fputc('"', fp) == EOF) {
+        if ((c == '"') && (std::fputc('"', fp) == EOF)) {
             return false;
         }
         if (std::fputc(c, fp) == EOF) {
@@ -66,7 +66,7 @@ namespace {
 [[nodiscard]] auto write_row_to_fp(std::FILE* fp, std::span<std::string_view const> fields) -> bool
 {
     for (size_t i = 0; i < fields.size(); ++i) {
-        if (i > 0 && std::fputc(',', fp) == EOF) {
+        if ((i > 0) && (std::fputc(',', fp) == EOF)) {
             return false;
         }
         if (!write_escaped_field(fp, fields[i])) {

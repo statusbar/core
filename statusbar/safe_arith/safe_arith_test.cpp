@@ -95,7 +95,7 @@ constexpr int64_t I64_MIN = std::numeric_limits<int64_t>::min();
 
 [[nodiscard]] constexpr auto fits_int8(int const value) noexcept -> bool
 {
-    return value >= std::numeric_limits<int8_t>::min() && value <= std::numeric_limits<int8_t>::max();
+    return (value >= std::numeric_limits<int8_t>::min()) && (value <= std::numeric_limits<int8_t>::max());
 }
 
 /// How many of the three checks disagree with exact arithmetic for one pair
@@ -148,14 +148,14 @@ TEST(statusbar_safe_arith, signed_multiply_at_both_ends)
 TEST(statusbar_safe_arith, the_portable_signed_forms_agree_at_64_bits)
 {
     using namespace safe_arith_detail;
-    static_assert(signed_can_add(I64_MAX - 1, int64_t{1}) && !signed_can_add(I64_MAX, int64_t{1}));
-    static_assert(signed_can_add(I64_MIN + 1, int64_t{-1}) && !signed_can_add(I64_MIN, int64_t{-1}));
-    static_assert(signed_can_subtract(I64_MIN + 1, int64_t{1}) && !signed_can_subtract(I64_MIN, int64_t{1}));
-    static_assert(signed_can_subtract(int64_t{-1}, I64_MIN) && !signed_can_subtract(int64_t{0}, I64_MIN));
+    static_assert(signed_can_add(I64_MAX - 1, int64_t{1}) && (!signed_can_add(I64_MAX, int64_t{1})));
+    static_assert(signed_can_add(I64_MIN + 1, int64_t{-1}) && (!signed_can_add(I64_MIN, int64_t{-1})));
+    static_assert(signed_can_subtract(I64_MIN + 1, int64_t{1}) && (!signed_can_subtract(I64_MIN, int64_t{1})));
+    static_assert(signed_can_subtract(int64_t{-1}, I64_MIN) && (!signed_can_subtract(int64_t{0}, I64_MIN)));
     static_assert(
-        signed_can_multiply(int64_t{1} << 31, int64_t{1} << 31) && !signed_can_multiply(int64_t{1} << 32, int64_t{1} << 31));
-    static_assert(signed_can_multiply(-(int64_t{1} << 32), int64_t{1} << 31) && !signed_can_multiply(I64_MIN, int64_t{-1}));
-    static_assert(signed_can_multiply(I64_MAX, int64_t{-1}) && !signed_can_multiply(int64_t{-1}, I64_MIN));
+        signed_can_multiply(int64_t{1} << 31, int64_t{1} << 31) && (!signed_can_multiply(int64_t{1} << 32, int64_t{1} << 31)));
+    static_assert(signed_can_multiply(-(int64_t{1} << 32), int64_t{1} << 31) && (!signed_can_multiply(I64_MIN, int64_t{-1})));
+    static_assert(signed_can_multiply(I64_MAX, int64_t{-1}) && (!signed_can_multiply(int64_t{-1}, I64_MIN)));
 }
 
 TEST(statusbar_safe_arith, every_pair_of_8_bit_values_is_answered_as_exact_arithmetic_answers)

@@ -12,7 +12,7 @@ namespace statusbar::net {
 auto RawnetPort::open(RawnetPortConfig const& config) noexcept -> Status
 {
     close();  // which also resets both pools
-    if (config.interface_name.empty() || config.ethertype == 0) {
+    if (config.interface_name.empty() || (config.ethertype == 0)) {
         return failure(NetError::invalid_argument);
     }
     if (auto status = open_sockets(config); !status) {
@@ -65,7 +65,7 @@ auto RawnetPort::tx_commit(uint64_t const handle, size_t const frame_length) noe
     if (!tx_.valid()) {
         return failure(NetError::not_connected);
     }
-    if (handle >= TX_SLOTS || frame_length > ETHERNET_PORT_MIN_FRAME_BUFFER) {
+    if ((handle >= TX_SLOTS) || (frame_length > ETHERNET_PORT_MIN_FRAME_BUFFER)) {
         return failure(NetError::invalid_argument);
     }
     // The slot goes back whether or not the send went out: a frame the
@@ -98,7 +98,7 @@ auto RawnetPort::rx_start(RxTimePoint const now) noexcept -> StatusValue<std::op
         return failure(NetError::buffer_full);
     }
     auto const frame_length = receive_frame(*handle);
-    if (!frame_length || *frame_length == 0) {
+    if ((!frame_length) || (*frame_length == 0)) {
         (void)rx_pool_.give_back(*handle);
         return frame_length ? success(std::optional<EthernetRxSlot>{}) : failure(frame_length.error());
     }
@@ -117,7 +117,7 @@ auto RawnetPort::receive_frame(uint64_t const handle) noexcept -> StatusValue<si
     // other port's does.
     ieee::EthernetFrame header{};
     auto const received = rx_.recv(&header.src_mac, &header.dest_mac, std::span<uint8_t>{buffer}.subspan(ETHERNET_HEADER_SIZE));
-    if (!received || *received <= 0) {
+    if ((!received) || (*received <= 0)) {
         // Nothing queued is not an error; anything else is.
         bool const nothing = !received ? received.error() == NetError::would_block : true;
         return nothing ? success(size_t{0}) : failure(received.error());

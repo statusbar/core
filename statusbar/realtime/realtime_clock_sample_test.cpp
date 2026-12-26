@@ -91,7 +91,7 @@ TEST(raw_between, what_lay_between_two_raw_reads_happened_at_their_middle)
     static_assert(when.accuracy == Nanoseconds{200});
     // RAW has one timeline.
     static_assert(when.epoch == 0);
-    static_assert(when.within(Nanoseconds{200}) && !when.within(Nanoseconds{199}));
+    static_assert(when.within(Nanoseconds{200}) && (!when.within(Nanoseconds{199})));
 }
 
 TEST(raw_between, half_an_odd_bracket_is_rounded_up)
@@ -119,7 +119,7 @@ TEST(raw_between, a_thread_put_aside_between_the_reads_shows_as_a_wide_accuracy)
 TEST(raw_between, a_bracket_that_runs_backwards_or_does_not_fit_claims_nothing)
 {
     constexpr BoundedTime<MonotonicRawClock> backwards = raw_between(raw_at(1'400), raw_at(1'000));
-    static_assert((backwards.time == raw_at(1'400)) && !backwards.is_bounded());
+    static_assert((backwards.time == raw_at(1'400)) && (!backwards.is_bounded()));
 
     static_assert(!raw_between(MonotonicRawClock::time_point::min(), MonotonicRawClock::time_point::max()).is_bounded());
     static_assert(!raw_between(MonotonicRawClock::from_ns(0), MonotonicRawClock::time_point::max()).is_bounded());
@@ -159,7 +159,7 @@ TEST(clock_sample, a_clock_nobody_bounded_gives_a_reading_nobody_bounded)
 TEST(clock_sample, a_bracket_that_runs_backwards_or_does_not_fit_pairs_nothing)
 {
     constexpr ClockSample<UtcClock> backwards = clock_sample_between(raw_at(1'400), READING, raw_at(1'000), NTP);
-    static_assert((backwards.raw == raw_at(1'400)) && !backwards.reading.is_bounded());
+    static_assert((backwards.raw == raw_at(1'400)) && (!backwards.reading.is_bounded()));
     static_assert((backwards.reading.time == READING) && (backwards.reading.epoch == 4));
 
     constexpr ClockSample<UtcClock> too_wide =
@@ -195,7 +195,7 @@ TEST(raw_sample, a_register_value_belongs_to_the_middle_of_the_two_raw_reads_aro
     constexpr RawSample<uint32_t> sample = raw_sample_between(raw_at(1'000), uint32_t{0xFFFF'FF00}, raw_at(1'400));
     static_assert(sample.value == 0xFFFF'FF00);
     static_assert((sample.when.time == raw_at(1'200)) && (sample.when.accuracy == Nanoseconds{200}));
-    static_assert(sample.when.within(Nanoseconds{200}) && !sample.when.within(Nanoseconds{199}));
+    static_assert(sample.when.within(Nanoseconds{200}) && (!sample.when.within(Nanoseconds{199})));
 }
 
 TEST(raw_sample, a_value_can_be_more_than_one_register)
@@ -208,7 +208,7 @@ TEST(raw_sample, a_value_can_be_more_than_one_register)
 TEST(raw_sample, a_bracket_that_runs_backwards_claims_nothing_and_keeps_the_value)
 {
     constexpr RawSample<uint32_t> sample = raw_sample_between(raw_at(1'400), uint32_t{42}, raw_at(1'000));
-    static_assert((sample.value == 42) && (sample.when.time == raw_at(1'400)) && !sample.when.is_bounded());
+    static_assert((sample.value == 42) && (sample.when.time == raw_at(1'400)) && (!sample.when.is_bounded()));
 }
 
 TEST(raw_sample, a_sampled_time_point_with_the_clocks_quality_is_a_clock_sample)

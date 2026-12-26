@@ -28,7 +28,7 @@ struct Client
     explicit Client(net::SocketAddress const& to)
     {
         fd = ::socket(to.family(), SOCK_STREAM, 0);
-        if (fd >= 0 && ::connect(fd, to.sockaddr(), to.length()) < 0) {
+        if ((fd >= 0) && (::connect(fd, to.sockaddr(), to.length()) < 0)) {
             ::close(fd);
             fd = -1;
         }

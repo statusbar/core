@@ -195,7 +195,7 @@ auto parse_toml_filter_tables(statusbar::config::Config const& toml_config, std:
 
 /// Build filter rules from CLI flags and TOML [[filter]] tables
 [[nodiscard]] auto build_filter_rules(Config const& config, int argc, char** argv) -> std::vector<CompiledRule<32>>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     std::vector<CompiledRule<32>> rules;
     rules.reserve(config.ethertypes.size() + config.udp_ports.size());
 
@@ -222,7 +222,7 @@ auto parse_toml_filter_tables(statusbar::config::Config const& toml_config, std:
 
         if (arg.starts_with("--config-load=")) {
             file = std::string{arg.substr(14)};
-        } else if (arg == "--config-load" && i + 1 < argc) {
+        } else if ((arg == "--config-load") && ((i + 1) < argc)) {
             file = argv[++i];
         } else {
             continue;
@@ -239,7 +239,7 @@ auto parse_toml_filter_tables(statusbar::config::Config const& toml_config, std:
 
 /// Log a one-line packet summary, optionally with hex dump
 auto log_packet(std::span<uint8_t const> data, int64_t timestamp_ns, int64_t& first_timestamp_ns, bool verbose) -> void
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // Relative timestamp
     if (first_timestamp_ns == 0) {
         first_timestamp_ns = timestamp_ns;
@@ -281,7 +281,7 @@ auto log_packet(std::span<uint8_t const> data, int64_t timestamp_ns, int64_t& fi
         size_t const dump_len = std::min(data.size(), size_t{64});
         for (size_t i = 0; i < dump_len; i += 16) {
             std::print(stderr, "  {:04x}: ", i);
-            for (size_t j = i; j < i + 16 && j < dump_len; ++j) {
+            for (size_t j = i; (j < (i + 16)) && (j < dump_len); ++j) {
                 std::print(stderr, "{:02x} ", data[j]);
             }
             std::println(stderr, "");

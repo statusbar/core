@@ -753,9 +753,9 @@ auto write_raw_pcap(std::string const& path, uint32_t magic, bool swapped, std::
         rec.incl_len = static_cast<int32_t>(in_file_order(r.octets, swapped));
         rec.orig_len = rec.incl_len;
         std::vector<uint8_t> const frame(r.octets, r.octets);
-        ok = ok && std::fwrite(&rec, sizeof(rec), 1, f) == 1 && std::fwrite(frame.data(), frame.size(), 1, f) == 1;
+        ok = ok && (std::fwrite(&rec, sizeof(rec), 1, f) == 1) && (std::fwrite(frame.data(), frame.size(), 1, f) == 1);
     }
-    return std::fclose(f) == 0 && ok;
+    return (std::fclose(f) == 0) && ok;
 }
 
 /// The timestamps and sizes a FileReader gives for @p path; nullopt when it does not open or read through.
@@ -768,7 +768,7 @@ auto read_times_and_sizes(std::string const& path) -> std::optional<std::vector<
     std::vector<std::pair<uint64_t, size_t>> seen;
     uint64_t timestamp_us = 0;
     Packet packet;
-    for (auto step = reader->read_packet(&timestamp_us, packet); !step || *step;
+    for (auto step = reader->read_packet(&timestamp_us, packet); (!step) || *step;
          step = reader->read_packet(&timestamp_us, packet)) {
         if (!step) {
             return std::nullopt;

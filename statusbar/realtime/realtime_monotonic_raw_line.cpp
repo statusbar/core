@@ -45,7 +45,7 @@ using Window = TimingSampleWindow<Sample>;
 
 [[nodiscard]] auto rate_in_range(double rate, double max_rate_ppm) noexcept -> bool
 {
-    return std::fabs(rate - 1.0) <= max_rate_ppm * 1e-6;
+    return std::fabs(rate - 1.0) <= (max_rate_ppm * 1e-6);
 }
 
 /// The furthest any sample of the window lies from the line, in whole
@@ -110,7 +110,7 @@ auto MonotonicRawTracker::push(
 {
     window_.push({.raw = raw, .mono = mono});
     auto const fit = fit_window(window_);
-    if (!fit || !rate_in_range(fit->rate, line_->config().max_rate_ppm)) {
+    if ((!fit) || (!rate_in_range(fit->rate, line_->config().max_rate_ppm))) {
         return false;
     }
     line_->publish(*fit);

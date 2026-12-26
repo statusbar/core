@@ -100,7 +100,7 @@ template <typename RateT>
     RawClockToClock<GptpClock0, RateT> const there = drawn_line(rng, rate);
     RawTime const raw = there.raw_anchor + drawn_delta(rng);
     BoundedTime<MonotonicRawClock> const back = inverse(there).to_raw(there.to_other(raw).time);
-    return back.is_bounded() && magnitude(back.time - raw) <= back.accuracy;
+    return back.is_bounded() && (magnitude(back.time - raw) <= back.accuracy);
 }
 
 /// One drawn case for the two lines: a rate of up to 10 % either way, an
@@ -163,7 +163,7 @@ TEST(raw_clock_to_clock, converts_through_its_anchor_at_its_rate)
     static_assert(at_6s.time == GptpTime{1'001s + 2us});
     static_assert(LINE.to_other(RawTime{5s}).time == GptpTime{1'000s});          // the anchor itself
     static_assert(LINE.to_other(RawTime{4s}).time == GptpTime{999s - 2'001ns});  // before it, rounded down
-    static_assert(LINE.other_ns(RawTime{6s}) == 1'001s + 2us);
+    static_assert(LINE.other_ns(RawTime{6s}) == (1'001s + 2us));
 }
 
 TEST(raw_clock_to_clock, the_result_carries_the_lines_accuracy_there_and_its_timeline)
@@ -172,7 +172,7 @@ TEST(raw_clock_to_clock, the_result_carries_the_lines_accuracy_there_and_its_tim
     static_assert(at_6s.accuracy == 800ns);  // 200 ns at the sync, 6 s at 0.1 ppm since
     static_assert(at_6s.epoch == 7);
     static_assert(LINE.to_other(RawTime{0s}).accuracy == 200ns);
-    static_assert(at_6s.within(1us) && !at_6s.within(799ns));
+    static_assert(at_6s.within(1us) && (!at_6s.within(799ns)));
 }
 
 TEST(raw_clock_to_clock, a_default_line_is_the_identity_and_claims_nothing)
@@ -192,13 +192,13 @@ TEST(raw_clock_to_clock, a_conversion_that_does_not_fit_returns_the_anchor_and_n
     // An anchor so late that the answer itself would not fit.
     constexpr RawClockToClock<GptpClock0, UnitRate> late{
         .raw_anchor = RawTime{0s}, .other_anchor = GptpTime::max(), .quality = SYNCED};
-    static_assert(!late.other_ns(RawTime{1ns}) && late.other_ns(RawTime{0s}) == Nanoseconds::max());
+    static_assert((!late.other_ns(RawTime{1ns})) && (late.other_ns(RawTime{0s}) == Nanoseconds::max()));
     static_assert(!late.to_other(RawTime{1ns}).is_bounded());
 }
 
 TEST(raw_clock_to_clock, a_wide_rate_follows_a_railed_clock_and_costs_no_more)
 {
-    static_assert(RAILED_LINE.to_other(RawTime{6s}).time == UtcClock::from_ns(UTC_NS) + 1s + 100ms - 1ns);
+    static_assert(RAILED_LINE.to_other(RawTime{6s}).time == (UtcClock::from_ns(UTC_NS) + 1s + 100ms - 1ns));
     static_assert(sizeof(RAILED_LINE) == sizeof(LINE));
     static_assert(std::is_same_v<decltype(RAILED_LINE.to_other(RawTime{6s})), BoundedTime<UtcClock>>);
     // The clock is part of the line's type: a UTC line is no gPTP line.
@@ -220,7 +220,7 @@ TEST(raw_clock_to_clock, is_a_plain_value)
     static_assert(std::is_trivially_copyable_v<RawClockToClock<UtcClock, WideRateOffset>>);
     static_assert(std::is_trivially_copyable_v<RawClockToClock<GptpClock0, UnitRate>>);
     static_assert(std::is_trivially_copyable_v<ClockToRawClock<GptpClock0>>);
-    static_assert(sizeof(LINE) <= 64 && sizeof(BACK) == sizeof(LINE));  // one cache line, quality and all
+    static_assert((sizeof(LINE) <= 64) && (sizeof(BACK) == sizeof(LINE)));  // one cache line, quality and all
     static_assert(!(LINE == RawClockToClock<GptpClock0>{}));
 }
 
@@ -230,7 +230,7 @@ TEST(raw_clock_to_clock, is_a_plain_value)
 
 TEST(clock_to_raw_clock, is_made_from_the_way_there_with_the_inverse_rate)
 {
-    static_assert(BACK.other_anchor == LINE.other_anchor && BACK.raw_anchor == LINE.raw_anchor);
+    static_assert((BACK.other_anchor == LINE.other_anchor) && (BACK.raw_anchor == LINE.raw_anchor));
     static_assert(BACK.quality == LINE.quality);
     static_assert(BACK.rate.scaled() == -4'398'038);
     // Every line has a way back, the slowest one a form holds too: it goes back at the fastest rate.
@@ -243,14 +243,14 @@ TEST(clock_to_raw_clock, there_and_back_is_a_nanosecond_out_inside_a_bound_that_
     constexpr BoundedTime<MonotonicRawClock> raw = BACK.to_raw(LINE.to_other(RawTime{6s}).time);
     static_assert(raw.time == RawTime{6s - 1ns});
     static_assert(raw.accuracy == 802ns);  // the line's 800 ns as RAW nanoseconds, and 3 for the roundings
-    static_assert(RawTime{6s} - raw.time <= raw.accuracy);
+    static_assert((RawTime{6s} - raw.time) <= raw.accuracy);
     static_assert(BACK.to_raw(GptpTime{1'000s}).time == RawTime{5s});  // the anchor itself
 }
 
 TEST(clock_to_raw_clock, a_raw_instant_is_on_raws_one_timeline_whatever_the_other_clocks_is)
 {
     constexpr BoundedTime<MonotonicRawClock> deadline = BACK.to_raw(GptpTime{1'001s});
-    static_assert(LINE.quality.epoch == 7 && deadline.epoch == 0);
+    static_assert((LINE.quality.epoch == 7) && (deadline.epoch == 0));
     // So it can be compared with an instant read from RAW itself.
     constexpr BoundedTime<MonotonicRawClock> now{.time = RawTime{5s}, .accuracy = 0ns};
     static_assert((deadline - now).is_bounded());

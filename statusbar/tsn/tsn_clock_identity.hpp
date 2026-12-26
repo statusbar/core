@@ -99,7 +99,7 @@ class ClockIdentity : public ieee::IeeeOrderedUInt<uint64_t>
     ///
     /// \return true if the identity is not all-zeros and not all-ones.
     ///
-    [[nodiscard]] constexpr auto is_set() const noexcept -> bool { return get() != 0 && get() != 0xFFFFFFFFFFFFFFFFULL; }
+    [[nodiscard]] constexpr auto is_set() const noexcept -> bool { return (get() != 0) && (get() != 0xFFFFFFFFFFFFFFFFULL); }
 
     ///
     /// Convert to a 64-bit value in host byte order.

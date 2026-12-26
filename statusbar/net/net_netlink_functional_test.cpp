@@ -69,7 +69,7 @@ TEST(netlink_socket, a_request_hands_its_replies_over_and_ends_at_the_ack)
         links += type == RTM_NEWLINK ? 1 : 0;
         return success();
     });
-    if (!status && (status.error() == std::errc::timed_out || status.error() == std::errc::operation_not_supported)) {
+    if ((!status) && ((status.error() == std::errc::timed_out) || (status.error() == std::errc::operation_not_supported))) {
         SKIP("the socket opens but nothing answers (a sandbox)");
     }
     EXPECT_TRUE(status.has_value());
@@ -91,10 +91,10 @@ TEST(netlink_socket, the_kernels_refusal_is_the_result)
         ++replies;
         return success();
     });
-    if (!status && status.error() == std::errc::timed_out) {
+    if ((!status) && (status.error() == std::errc::timed_out)) {
         SKIP("the socket opens but nothing answers (a sandbox)");
     }
-    EXPECT_TRUE(!status && status.error() == std::errc::no_such_device);
+    EXPECT_TRUE((!status) && (status.error() == std::errc::no_such_device));
     EXPECT_EQ(replies, 0);
 }
 
@@ -108,10 +108,10 @@ TEST(netlink_socket, a_reply_the_caller_refuses_ends_the_request_and_the_next_on
     auto const status = socket.request(buffer, get_link(1), [](std::span<uint8_t const>, uint16_t) -> Status {
         return failure(std::make_error_code(std::errc::bad_message));
     });
-    if (!status && status.error() == std::errc::timed_out) {
+    if ((!status) && (status.error() == std::errc::timed_out)) {
         SKIP("the socket opens but nothing answers (a sandbox)");
     }
-    EXPECT_TRUE(!status && status.error() == std::errc::bad_message);
+    EXPECT_TRUE((!status) && (status.error() == std::errc::bad_message));
     int links = 0;  // the refused request's ack, still queued, is skipped: it is not this request's
     auto const next = socket.request(buffer, get_link(1), [&](std::span<uint8_t const>, uint16_t const type) {
         links += type == RTM_NEWLINK ? 1 : 0;
@@ -130,10 +130,10 @@ TEST(netlink_socket, a_reply_that_does_not_fit_is_message_size_after_the_attempt
     std::array<uint8_t, 64> small{};  // an RTM_NEWLINK for lo is hundreds of octets
     auto const status =
         socket.request(std::span<uint8_t>{small}, get_link(1), [](std::span<uint8_t const>, uint16_t) { return success(); });
-    if (!status && status.error() == std::errc::timed_out) {
+    if ((!status) && (status.error() == std::errc::timed_out)) {
         SKIP("the socket opens but nothing answers (a sandbox)");
     }
-    EXPECT_TRUE(!status && status.error() == std::errc::message_size);
+    EXPECT_TRUE((!status) && (status.error() == std::errc::message_size));
 }
 
 TEST(netlink_socket, a_closed_socket_and_a_failed_builder_send_nothing)
@@ -142,7 +142,7 @@ TEST(netlink_socket, a_closed_socket_and_a_failed_builder_send_nothing)
     std::array<uint8_t, 64> buffer{};
     auto const none = [](std::span<uint8_t const>, uint16_t) { return success(); };
     auto const closed = socket.request(buffer, get_link(1), none);
-    EXPECT_TRUE(!closed && closed.error() == std::errc::bad_file_descriptor);
+    EXPECT_TRUE((!closed) && (closed.error() == std::errc::bad_file_descriptor));
     EXPECT_FALSE(socket.request(buffer, get_link(1)).has_value());
     if (!socket.open(NETLINK_ROUTE)) {
         SKIP("NETLINK_ROUTE is not available here");
@@ -153,7 +153,7 @@ TEST(netlink_socket, a_closed_socket_and_a_failed_builder_send_nothing)
             return failure(std::make_error_code(std::errc::invalid_argument));
         },
         none);
-    EXPECT_TRUE(!refused && refused.error() == std::errc::invalid_argument);
+    EXPECT_TRUE((!refused) && (refused.error() == std::errc::invalid_argument));
 }
 
 #endif  // __linux__

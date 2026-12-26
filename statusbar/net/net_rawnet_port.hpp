@@ -161,7 +161,7 @@ class RawnetPort
         }
         [[nodiscard]] auto give_back(uint64_t const handle) noexcept -> bool
         {
-            if (handle >= N || !out[handle]) {
+            if ((handle >= N) || (!out[handle])) {
                 return false;
             }
             out[handle] = false;

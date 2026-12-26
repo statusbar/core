@@ -108,7 +108,7 @@ void print_usage(char const* program_name, statusbar::args::ArgumentSpecs const&
 
 /// Log a one-line packet summary, optionally with hex dump
 auto log_packet(std::span<uint8_t const> data, int64_t timestamp_ns, int64_t& first_timestamp_ns, bool verbose) -> void
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (first_timestamp_ns == 0) {
         first_timestamp_ns = timestamp_ns;
     }
@@ -147,7 +147,7 @@ auto log_packet(std::span<uint8_t const> data, int64_t timestamp_ns, int64_t& fi
         size_t const dump_len = std::min(data.size(), size_t{64});
         for (size_t i = 0; i < dump_len; i += 16) {
             std::print(stderr, "  {:04x}: ", i);
-            for (size_t j = i; j < i + 16 && j < dump_len; ++j) {
+            for (size_t j = i; (j < (i + 16)) && (j < dump_len); ++j) {
                 std::print(stderr, "{:02x} ", data[j]);
             }
             std::println(stderr, "");
@@ -158,7 +158,7 @@ auto log_packet(std::span<uint8_t const> data, int64_t timestamp_ns, int64_t& fi
 /// Generic RX monitor loop — works with any EthernetPort backend.
 template <EthernetPort Port>
 auto run_monitor(Port& port, statusbar::itc::StopToken& stop, bool verbose, uint64_t max_count) -> int
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     std::println(stderr, "Monitoring on interface (MAC: {})", statusbar::ieee::to_string(port.hardware_address()).view());
     if (max_count > 0) {
         std::println(stderr, "Will stop after {} packets", max_count);
@@ -182,7 +182,7 @@ auto run_monitor(Port& port, statusbar::itc::StopToken& stop, bool verbose, uint
 
         port.begin_cycle();
 
-        while (true) {
+        while (true) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
             auto guard_result = rx_guard(port);
             if (!guard_result) {
                 std::println(stderr, "Error: rx_guard() failed: {}", guard_result.error().message());
@@ -198,7 +198,7 @@ auto run_monitor(Port& port, statusbar::itc::StopToken& stop, bool verbose, uint
 
             // Guard auto-releases on scope exit; explicit release is optional
 
-            if (max_count > 0 && packet_count >= max_count) {
+            if ((max_count > 0) && (packet_count >= max_count)) {
                 std::println(stderr, "\nReached {} packets, stopping.", max_count);
                 return 0;
             }

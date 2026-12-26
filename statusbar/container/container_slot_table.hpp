@@ -80,7 +80,7 @@ class SlotTable
         if (index >= entries_.size()) {
             return;
         }
-        if (index != entries_.size() - 1) {
+        if (index != (entries_.size() - 1)) {
             entries_[index] = entries_.back();
         }
         entries_.pop_back();

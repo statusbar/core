@@ -49,7 +49,7 @@ TEST(pktinfo, a_datagram_is_known_by_the_address_and_interface_it_arrived_on)
     // loopback interface, and destined_for() reads exactly that.
     int const rx = ::socket(AF_INET, SOCK_DGRAM, 0);
     int const tx = ::socket(AF_INET, SOCK_DGRAM, 0);
-    EXPECT_TRUE(rx >= 0 && tx >= 0);
+    EXPECT_TRUE((rx >= 0) && (tx >= 0));
     EXPECT_TRUE(set_receive_pktinfo(rx).has_value());
     sockaddr_in any = ipv4_sockaddr_in(statusbar::ip::IPv4Address{0, 0, 0, 0}, 0);
     EXPECT_EQ(
@@ -206,10 +206,10 @@ TEST(source_group_membership, a_source_specific_group_is_joined_on_loopback_and_
     auto membership = open_source_group_membership(IPv4Address{232, 1, 2, 3}, IPv4Address{192, 0, 2, 1}, lo);
     if (!membership) {
         auto const err = membership.error();
-        bool const platform_said_no = err == std::make_error_code(std::errc::address_not_available) ||
-            err == std::make_error_code(std::errc::no_such_device) ||
-            err == std::make_error_code(std::errc::operation_not_permitted) ||
-            err == std::make_error_code(std::errc::operation_not_supported);
+        bool const platform_said_no = (err == std::make_error_code(std::errc::address_not_available)) ||
+            (err == std::make_error_code(std::errc::no_such_device)) ||
+            (err == std::make_error_code(std::errc::operation_not_permitted)) ||
+            (err == std::make_error_code(std::errc::operation_not_supported));
         if (platform_said_no) {
             SKIP("the stack refused a source-specific join on loopback");
         }

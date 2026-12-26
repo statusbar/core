@@ -271,8 +271,8 @@ TEST(monotonic_line_tracker, a_rate_that_moved_within_the_window_raises_the_drif
     // The halves differ by 2000 ppm and the fit sits between them, off rate
     // one: both come on top of the frequency correction's range.
     uint32_t const drift = line.published.load().quality.drift_bound_ppb;
-    EXPECT_TRUE(drift >= MonotonicLineConfig{}.drift_bound_ppb + uint32_t{1'900'000});
-    EXPECT_TRUE(drift <= MonotonicLineConfig{}.drift_bound_ppb + uint32_t{4'200'000});
+    EXPECT_TRUE(drift >= (MonotonicLineConfig{}.drift_bound_ppb + uint32_t{1'900'000}));
+    EXPECT_TRUE(drift <= (MonotonicLineConfig{}.drift_bound_ppb + uint32_t{4'200'000}));
 }
 
 TEST(monotonic_line_tracker, a_line_far_from_rate_one_may_move_by_as_much_as_it_is_off)
@@ -418,7 +418,7 @@ struct BothTrackers
         MonotonicLineSample const sample = drawn_reading(rng, run, since);
         raws[i] = MonotonicRawClock::to_ns(sample.raw);
         agree =
-            both_take_and_agree(both, sample, Nanoseconds{rng.below(3'001)}, raws[i + 1 > WINDOW ? i + 1 - WINDOW : 0]) && agree;
+            both_take_and_agree(both, sample, Nanoseconds{rng.below(3'001)}, raws[(i + 1) > WINDOW ? i + 1 - WINDOW : 0]) && agree;
     }
     return agree;
 }

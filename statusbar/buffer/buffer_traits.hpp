@@ -79,13 +79,13 @@ struct is_plain_std_vector : std::false_type
 /// admitting it would fail deep inside protocol::load_unchecked instead
 /// of at the constraint.
 template <typename U>
-struct is_plain_std_vector<std::vector<U>> : std::bool_constant<PlainElement<U> && !std::is_same_v<U, bool>>
+struct is_plain_std_vector<std::vector<U>> : std::bool_constant<PlainElement<U> && (!std::is_same_v<U, bool>)>
 {};
 
 /// Concept for unsigned integer types (excluding bool).
 /// Used for network byte order wrapper types.
 template <typename T>
-concept UnsignedIntegerType = std::unsigned_integral<T> && !std::is_same_v<T, bool>;
+concept UnsignedIntegerType = std::unsigned_integral<T> && (!std::is_same_v<T, bool>);
 
 /// Concept for std::array of plain elements.
 template <typename T>
@@ -186,8 +186,8 @@ concept SerializableStruct =
 /// they are trivially copyable, but serializing one writes an ADDRESS to
 /// the wire, never the pointee.
 template <typename T>
-concept WireValue = !StdSpan<T> && !std::is_pointer_v<std::remove_cvref_t<T>> &&
-    !std::is_member_pointer_v<std::remove_cvref_t<T>> && !std::is_null_pointer_v<std::remove_cvref_t<T>> &&
+concept WireValue = (!StdSpan<T>) && (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
+    (!std::is_member_pointer_v<std::remove_cvref_t<T>>) && (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
     (SerializableStruct<T> || std::is_trivially_copyable_v<std::remove_cvref_t<T>>);
 
 /// Trait for fixed-size structs that are packed to match wire format exactly.

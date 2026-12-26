@@ -209,7 +209,7 @@ class LaunchOrder
         if (asked >= last_ns_) {
             return asked;
         }
-        if (last_ns_ >= now_ns + STEP_NS) {
+        if (last_ns_ >= (now_ns + STEP_NS)) {
             // The clock, not the frame, went back: follow it. Withdrawn, the
             // frame leaves no time on the new timescale to hold the next one at.
             steps_.fetch_add(1, std::memory_order_relaxed);
@@ -239,7 +239,7 @@ class LaunchOrder
     /// unclocked().
     auto note_lateness(std::uint64_t const wanted_ns, std::uint64_t const now_ns) noexcept -> void
     {
-        if (wanted_ns == 0 || wanted_ns >= now_ns) {
+        if ((wanted_ns == 0) || (wanted_ns >= now_ns)) {
             return;
         }
         std::uint64_t const behind = now_ns - wanted_ns;
@@ -280,7 +280,7 @@ class LaunchKickCheck
     auto record(std::uint64_t const given_ns, std::uint64_t const wanted_ns, std::uint64_t const now_ns) noexcept -> void
     {
         last_ = Held::none;
-        if (wanted_ns != 0 && now_ns != 0 && wanted_ns >= now_ns) {
+        if ((wanted_ns != 0) && (now_ns != 0) && (wanted_ns >= now_ns)) {
             hold(given_ns);
         }
     }
@@ -299,7 +299,7 @@ class LaunchKickCheck
     }
 
     /// Whether a frame is held for kicked(); without one a caller need not read its clock.
-    [[nodiscard]] auto holding() const noexcept -> bool { return count_ != 0 || overflow_count_ != 0; }
+    [[nodiscard]] auto holding() const noexcept -> bool { return (count_ != 0) || (overflow_count_ != 0); }
 
     /// The frames held were handed to the NIC by a kick, the launch clock read after it giving
     /// @p now_ns: a lower bound of when a zero-copy NIC has them (the driver posts them later,
@@ -309,7 +309,7 @@ class LaunchKickCheck
     /// uncounted. Not for a kick refused or skipped: its frames wait for the next.
     auto kicked(std::uint64_t const now_ns) noexcept -> void
     {
-        if (now_ns != 0 && holding()) {
+        if ((now_ns != 0) && holding()) {
             count_late(now_ns);
         }
         forget();
@@ -403,10 +403,10 @@ class LaunchKickCheck
         std::uint64_t const first = late_by(overflow_first_ns_, now_ns);
         std::uint64_t const last = late_by(overflow_last_ns_, now_ns);
         most = std::max({most, first, last});
-        if (first != 0 && last != 0) {
+        if ((first != 0) && (last != 0)) {
             return overflow_count_;
         }
-        return first != 0 || last != 0 ? 1 : 0;
+        return (first != 0) || (last != 0) ? 1 : 0;
     }
 
     auto add_late(std::uint64_t const late, std::uint64_t const most) noexcept -> void

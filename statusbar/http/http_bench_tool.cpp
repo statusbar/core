@@ -110,7 +110,7 @@ struct Client
     explicit Client(net::SocketAddress const& to)
     {
         fd = ::socket(to.family(), SOCK_STREAM, 0);
-        if (fd >= 0 && ::connect(fd, to.sockaddr(), to.length()) < 0) {
+        if ((fd >= 0) && (::connect(fd, to.sockaddr(), to.length()) < 0)) {
             ::close(fd);
             fd = -1;
         }
@@ -134,7 +134,7 @@ auto exchange(HttpServer& server, int client_fd, std::string_view request, size_
     }
     static std::array<uint8_t, 65536> sink;
     size_t got = 0;
-    for (int spin = 0; spin < 200000 && got < expect; ++spin) {
+    for (int spin = 0; (spin < 200000) && (got < expect); ++spin) {
         server.on_ready(now_ns());
         struct pollfd pfd{.fd = client_fd, .events = POLLIN, .revents = 0};
         while (::poll(&pfd, 1, 0) > 0) {
@@ -197,7 +197,7 @@ constexpr std::string_view ECHO_REQUEST = "POST /echo HTTP/1.1\r\nHost: bench\r\
 constexpr int PIPELINE_DEPTH = 8;
 
 auto bench_throughput(bool check) -> bool
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     std::println("=== Loopback throughput (single thread: client + server) ===\n");
 
     Site site;
@@ -211,7 +211,7 @@ auto bench_throughput(bool check) -> bool
     HttpLimits limits;
     EchoHandler echo;
     HttpServer server{net::SocketAddress::ipv4_loopback(0), limits, &manifest};
-    if (!server.valid() || !server.add_route(HttpMethod::post, "/echo", echo)) {
+    if ((!server.valid()) || (!server.add_route(HttpMethod::post, "/echo", echo))) {
         std::println("FAILED: server setup");
         return false;
     }
@@ -232,7 +232,7 @@ auto bench_throughput(bool check) -> bool
     // deterministic, so later exchanges wait for exactly this many bytes.
     auto const get_expect = exchange(server, client.fd, GET_REQUEST, SIZE_MAX);
     auto const echo_expect = exchange(server, client.fd, echo_request, SIZE_MAX);
-    if (get_expect == 0 || echo_expect == 0) {
+    if ((get_expect == 0) || (echo_expect == 0)) {
         std::println("FAILED: warm-up probe");
         return false;
     }
@@ -290,7 +290,7 @@ auto bench_throughput(bool check) -> bool
 
 auto main(int argc, char** argv) -> int
 {
-    bool const check = argc > 1 && std::string_view{argv[1]} == "--check";
+    bool const check = (argc > 1) && (std::string_view{argv[1]} == "--check");
 
     std::println("StatusBar HTTP Benchmarks\n");
     if (!check) {

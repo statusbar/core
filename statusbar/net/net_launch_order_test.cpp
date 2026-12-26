@@ -200,8 +200,8 @@ TEST(launch_order, tai_now_is_a_plausible_monotonically_rising_tai_count)
     auto const second = tai_now_ns();
     EXPECT_TRUE(second >= first);
     // After 2001 and before 2200, so a wrong clock or wrong units shows up.
-    EXPECT_TRUE(first > 1'000'000'000ULL * 1'000'000'000ULL);
-    EXPECT_TRUE(first < 7'000'000'000ULL * 1'000'000'000ULL);
+    EXPECT_TRUE(first > (1'000'000'000ULL * 1'000'000'000ULL));
+    EXPECT_TRUE(first < (7'000'000'000ULL * 1'000'000'000ULL));
 }
 
 // The told form is the ordering; the callable form is for a caller that
@@ -461,7 +461,7 @@ TEST(launch_kick_check, a_withdrawn_frame_that_was_never_held_forgets_nothing)
 TEST(launch_kick_check, the_overflow_counts_all_none_or_one_by_its_range)
 {
     auto const fill = [](LaunchOrder& order, LaunchKickCheck& check) {
-        for (std::uint64_t i = 0; i < LaunchKickCheck::CAPACITY + 10; ++i) {
+        for (std::uint64_t i = 0; i < (LaunchKickCheck::CAPACITY + 10); ++i) {
             (void)commit(order, check, T + 100'000 + (i * 1'000), T);
         }
     };
@@ -490,7 +490,7 @@ TEST(launch_kick_check, a_withdrawn_overflow_frame_and_a_reset_keep_the_counters
 {
     LaunchOrder order;
     LaunchKickCheck check;
-    for (std::uint64_t i = 0; i < LaunchKickCheck::CAPACITY + 2; ++i) {
+    for (std::uint64_t i = 0; i < (LaunchKickCheck::CAPACITY + 2); ++i) {
         (void)commit(order, check, T + 100'000 + i, T);
     }
     check.withdraw();  // the second overflowing frame never reached the ring
@@ -527,7 +527,7 @@ TEST(launch_kick_check, forgotten_frames_are_not_counted_late)
 {
     LaunchOrder order;
     LaunchKickCheck check;
-    for (std::uint64_t i = 0; i < LaunchKickCheck::CAPACITY + 3; ++i) {
+    for (std::uint64_t i = 0; i < (LaunchKickCheck::CAPACITY + 3); ++i) {
         (void)commit(order, check, T + 100'000 + i, T);
     }
     check.forget();

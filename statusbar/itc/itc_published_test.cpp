@@ -52,7 +52,7 @@ TEST(sync_published_threaded, reader_only_sees_published_values)
     bool ok = true;
     while (!stop.load(std::memory_order_acquire)) {
         int64_t const v = p.load();
-        if (v < 0 || v > 200000) {
+        if ((v < 0) || (v > 200000)) {
             ok = false;
         }
     }

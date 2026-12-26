@@ -44,7 +44,7 @@ namespace {
 /// in a unit test with no privilege.
 [[nodiscard]] auto validate_subtypes(std::span<uint8_t const> subtypes) noexcept -> Status
 {
-    if (subtypes.empty() || subtypes.size() > rawnet_filter::MAX_SUBTYPES) {
+    if (subtypes.empty() || (subtypes.size() > rawnet_filter::MAX_SUBTYPES)) {
         return failure(NetError::invalid_argument);
     }
     return success();
@@ -90,14 +90,14 @@ auto RawnetContext::operator=(RawnetContext&& other) noexcept -> RawnetContext&
 [[nodiscard]] auto RawnetContext::open(
     std::string_view interface_name, uint16_t ethertype, Eui48 const* multicast_mac, bool qdisc_bypass, bool transmit_only) noexcept
     -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // A transmit-only socket is opened on protocol 0. An AF_PACKET socket
     // with protocol 0 is never registered for receive at all, so the kernel
     // does not queue a single frame for it — no filter to attach, no queue
     // to drain, no wakeups. TX is unaffected: sendto() carries its own
     // sll_protocol. This is also why open() must not bind such a socket,
     // and why join_multicast() refuses on one (bind re-registers it).
-    if (transmit_only && multicast_mac != nullptr) {
+    if (transmit_only && (multicast_mac != nullptr)) {
         // A group join is a receive-side operation; asking for both is a
         // contradiction worth reporting rather than silently resolving.
         return failure(NetError::invalid_argument);
@@ -267,7 +267,7 @@ void RawnetContext::close() noexcept
     ssize_t sent_len = 0;
     do {
         sent_len = ::sendto(fd_, full_frame.data(), full_frame.size(), 0, sockaddr_cast(socket_address), sizeof(socket_address));
-    } while (sent_len < 0 && errno == EINTR);
+    } while ((sent_len < 0) && (errno == EINTR));
 
     if (sent_len < 0) {
         return failure(send_refusal(errno));
@@ -316,7 +316,7 @@ void RawnetContext::close() noexcept
     do {
         sent_len = ::sendto(
             fd_, buffer.data(), payload_len + ETHERNET_HEADER_SIZE, 0, sockaddr_cast(socket_address), sizeof(socket_address));
-    } while (sent_len < 0 && errno == EINTR);
+    } while ((sent_len < 0) && (errno == EINTR));
 
     if (sent_len < 0) {
         return failure(send_refusal(errno));
@@ -369,7 +369,7 @@ void RawnetContext::close() noexcept
     do {
         sent_len = ::sendto(
             fd_, buffer.data(), payload_len + TAGGED_HEADER_SIZE, 0, sockaddr_cast(socket_address), sizeof(socket_address));
-    } while (sent_len < 0 && errno == EINTR);
+    } while ((sent_len < 0) && (errno == EINTR));
 
     if (sent_len < 0) {
         return failure(send_refusal(errno));
@@ -386,7 +386,7 @@ void RawnetContext::close() noexcept
 
 [[nodiscard]] auto RawnetContext::recv(Eui48* src_mac, Eui48* dest_mac, std::span<uint8_t> payload_buf) noexcept
     -> StatusValue<ssize_t>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (fd_ < 0) {
         return failure(NetError::not_connected);
     }
@@ -396,7 +396,7 @@ void RawnetContext::close() noexcept
 
     do {
         buf_len = ::recv(fd_, buffer.data(), buffer.size(), 0);
-    } while (buf_len < 0 && errno == EINTR);
+    } while ((buf_len < 0) && (errno == EINTR));
 
     if (buf_len < 0) {
         if (would_block()) {
@@ -624,7 +624,7 @@ void RawnetContext::drain_receive_queue() const noexcept
 [[nodiscard]] auto RawnetContext::open(
     std::string_view interface_name, uint16_t ethertype, Eui48 const* multicast_mac, bool qdisc_bypass, bool transmit_only) noexcept
     -> Status
-{
+{                        // NOLINT(statusbar-block-statements) a long block that waits for a split
     (void)qdisc_bypass;  // qdisc bypass is a Linux AF_PACKET concept; no-op on macOS BPF
 
     // There is no protocol-0 trick for a /dev/bpf device: it is opened and
@@ -632,7 +632,7 @@ void RawnetContext::drain_receive_queue() const noexcept
     // for receive. The portable part of transmit_only is the *behaviour* —
     // no frame is ever delivered — and a drop-all read filter achieves that
     // with the mechanism macOS does have. See the filter attach below.
-    if (transmit_only && multicast_mac != nullptr) {
+    if (transmit_only && (multicast_mac != nullptr)) {
         return failure(NetError::invalid_argument);
     }
     // Find and open an available BPF device
@@ -684,7 +684,7 @@ void RawnetContext::drain_receive_queue() const noexcept
     struct ifaddrs* ifaddr = nullptr;
     if (::getifaddrs(&ifaddr) == 0) {
         for (struct ifaddrs const* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
-            if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_LINK) {
+            if ((ifa->ifa_addr == nullptr) || (ifa->ifa_addr->sa_family != AF_LINK)) {
                 continue;
             }
             if (std::strncmp(ifa->ifa_name, ifname_buf.data(), IFNAMSIZ) != 0) {
@@ -800,7 +800,7 @@ void RawnetContext::close() noexcept
     ssize_t sent_len = 0;
     do {
         sent_len = ::write(fd_, full_frame.data(), full_frame.size());
-    } while (sent_len < 0 && errno == EINTR);
+    } while ((sent_len < 0) && (errno == EINTR));
 
     if (sent_len < 0) {
         return failure(send_refusal(errno));
@@ -838,7 +838,7 @@ void RawnetContext::close() noexcept
     ssize_t sent_len = 0;
     do {
         sent_len = ::write(fd_, buffer.data(), payload_len + ETHERNET_HEADER_SIZE);
-    } while (sent_len < 0 && errno == EINTR);
+    } while ((sent_len < 0) && (errno == EINTR));
 
     if (sent_len < 0) {
         return failure(send_refusal(errno));
@@ -878,7 +878,7 @@ void RawnetContext::close() noexcept
     ssize_t sent_len = 0;
     do {
         sent_len = ::write(fd_, buffer.data(), payload_len + TAGGED_HEADER_SIZE);
-    } while (sent_len < 0 && errno == EINTR);
+    } while ((sent_len < 0) && (errno == EINTR));
 
     if (sent_len < 0) {
         return failure(send_refusal(errno));
@@ -900,12 +900,12 @@ void RawnetContext::close() noexcept
         return failure(NetError::not_connected);
     }
 
-    for (;;) {
+    for (;;) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         // Check if we have buffered data from a previous read
-        while (bpf_read_offset_ < bpf_read_length_) {
+        while (bpf_read_offset_ < bpf_read_length_) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
             // Verify the BPF header itself fits in the remaining buffer before
             // reinterpret_casting and dereferencing it.
-            if (bpf_read_length_ - bpf_read_offset_ < sizeof(struct bpf_hdr)) {
+            if ((bpf_read_length_ - bpf_read_offset_) < sizeof(struct bpf_hdr)) {
                 break;
             }
             // Parse BPF header
@@ -914,7 +914,7 @@ void RawnetContext::close() noexcept
 
             // Verify the header-declared frame fits in the remaining buffer.
             size_t const total = static_cast<size_t>(bh->bh_hdrlen) + static_cast<size_t>(bh->bh_caplen);
-            if (total > bpf_read_length_ - bpf_read_offset_) {
+            if (total > (bpf_read_length_ - bpf_read_offset_)) {
                 break;
             }
 
@@ -957,7 +957,7 @@ void RawnetContext::close() noexcept
         ssize_t n = 0;
         do {
             n = ::read(fd_, bpf_read_buffer_.data(), bpf_read_buffer_.size());
-        } while (n < 0 && errno == EINTR);
+        } while ((n < 0) && (errno == EINTR));
 
         if (n < 0) {
             if (would_block()) {

@@ -128,10 +128,10 @@ TEST(dpll_client, the_kernels_devices_are_listed_and_read_back)
     EXPECT_TRUE(client.is_open());
     EXPECT_NE(client.family().id, uint16_t{0});
     auto const devices = client.devices();
-    if (!devices && devices.error() == std::errc::timed_out) {
+    if ((!devices) && (devices.error() == std::errc::timed_out)) {
         SKIP("the socket opens but nothing answers (a sandbox)");
     }
-    if (!devices && devices.error() == std::errc::operation_not_permitted) {
+    if ((!devices) && (devices.error() == std::errc::operation_not_permitted)) {
         SKIP("the dpll family's requests need CAP_NET_ADMIN");
     }
     if (!devices) {
@@ -141,7 +141,7 @@ TEST(dpll_client, the_kernels_devices_are_listed_and_read_back)
     for (auto const& device : *devices) {
         auto const again = client.device(device.id);
         EXPECT_TRUE(again.has_value());
-        EXPECT_TRUE(again && again->id == device.id && again->clock_id == device.clock_id);
+        EXPECT_TRUE(again && (again->id == device.id) && (again->clock_id == device.clock_id));
     }
     auto const missing = client.device(0x7fff'fff0);
     EXPECT_FALSE(missing.has_value());
@@ -149,9 +149,9 @@ TEST(dpll_client, the_kernels_devices_are_listed_and_read_back)
     DpllWatch watch{[](DeviceEvent, Device const&, int64_t) {}};
     auto const watching = watch.open();
     bool const refused_cleanly =
-        !watching && (watching.error() == std::errc::not_supported || watching.error() == std::errc::operation_not_permitted);
+        (!watching) && ((watching.error() == std::errc::not_supported) || (watching.error() == std::errc::operation_not_permitted));
     EXPECT_TRUE(watching.has_value() || refused_cleanly);
-    if (!watching && !refused_cleanly) {
+    if ((!watching) && (!refused_cleanly)) {
         EXPECT_EQ(watching.error().message(), std::string{"<joined>"});
     }
     if (watching) {
@@ -177,10 +177,10 @@ auto expect_own_frequency_answered_as_the_kernel_does(DpllClient& client, Pin co
 {
     auto const answer = client.set_frequency(pin.id, *pin.frequency_hz);
     if (!pin.supports_frequency(*pin.frequency_hz)) {
-        EXPECT_TRUE(!answer && answer.error() == std::errc::invalid_argument);
+        EXPECT_TRUE((!answer) && (answer.error() == std::errc::invalid_argument));
         return;
     }
-    EXPECT_TRUE(answer.has_value() || answer.error() == std::errc::operation_not_supported);
+    EXPECT_TRUE(answer.has_value() || (answer.error() == std::errc::operation_not_supported));
 }
 
 }  // namespace
@@ -193,10 +193,10 @@ TEST(dpll_client, the_kernels_pins_are_listed_and_read_back)
         SKIP("no dpll family, or no generic netlink socket here");
     }
     auto const pins = client.pins();
-    if (!pins && pins.error() == std::errc::timed_out) {
+    if ((!pins) && (pins.error() == std::errc::timed_out)) {
         SKIP("the socket opens but nothing answers (a sandbox)");
     }
-    if (!pins && pins.error() == std::errc::operation_not_permitted) {
+    if ((!pins) && (pins.error() == std::errc::operation_not_permitted)) {
         SKIP("the dpll family's requests need CAP_NET_ADMIN");
     }
     if (!pins) {
@@ -206,9 +206,9 @@ TEST(dpll_client, the_kernels_pins_are_listed_and_read_back)
     for (auto const& pin : *pins) {
         auto const again = client.pin(pin.id);
         EXPECT_TRUE(again.has_value());
-        EXPECT_TRUE(again && again->id == pin.id && again->clock_id == pin.clock_id && again->board_label == pin.board_label);
+        EXPECT_TRUE(again && (again->id == pin.id) && (again->clock_id == pin.clock_id) && (again->board_label == pin.board_label));
         // Every pin is wired one way or the other, and knows its devices by id.
-        EXPECT_TRUE(!pin.on_devices.empty() || !pin.on_pins.empty());
+        EXPECT_TRUE((!pin.on_devices.empty()) || (!pin.on_pins.empty()));
         for (auto const& on : pin.on_devices) {
             EXPECT_TRUE(client.device(on.device_id).has_value());
         }

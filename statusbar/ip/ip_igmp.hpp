@@ -59,8 +59,8 @@ struct IgmpHeader
     /// Check if this is any membership report
     [[nodiscard]] constexpr auto is_membership_report() const noexcept -> bool
     {
-        return type == IGMP_TYPE_MEMBERSHIP_REPORT_V1 || type == IGMP_TYPE_MEMBERSHIP_REPORT_V2 ||
-            type == IGMP_TYPE_MEMBERSHIP_REPORT_V3;
+        return (type == IGMP_TYPE_MEMBERSHIP_REPORT_V1) || (type == IGMP_TYPE_MEMBERSHIP_REPORT_V2) ||
+            (type == IGMP_TYPE_MEMBERSHIP_REPORT_V3);
     }
 
     /// Check if this is a leave group message

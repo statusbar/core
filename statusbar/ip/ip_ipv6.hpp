@@ -140,7 +140,10 @@ struct IPv6Address
     [[nodiscard]] constexpr auto is_multicast() const noexcept -> bool { return value[0] == 0xFF; }
 
     /// Check if this is a link-local address (fe80::/10)
-    [[nodiscard]] constexpr auto is_link_local() const noexcept -> bool { return value[0] == 0xFE && (value[1] & 0xC0) == 0x80; }
+    [[nodiscard]] constexpr auto is_link_local() const noexcept -> bool
+    {
+        return (value[0] == 0xFE) && ((value[1] & 0xC0) == 0x80);
+    }
 
     /// Check if this is a unique local address (fc00::/7)
     [[nodiscard]] constexpr auto is_unique_local() const noexcept -> bool { return (value[0] & 0xFE) == 0xFC; }
@@ -153,7 +156,7 @@ struct IPv6Address
                 return false;
             }
         }
-        return value[10] == 0xFF && value[11] == 0xFF;
+        return (value[10] == 0xFF) && (value[11] == 0xFF);
     }
 
     auto operator<=>(IPv6Address const& rhs) const noexcept -> std::strong_ordering = default;

@@ -49,7 +49,7 @@ class TempDir
         }
         if (DIR* const dir = ::opendir(path_.c_str()); dir != nullptr) {
             while (dirent const* entry = ::readdir(dir)) {
-                if (std::strcmp(entry->d_name, ".") != 0 && std::strcmp(entry->d_name, "..") != 0) {
+                if ((std::strcmp(entry->d_name, ".") != 0) && (std::strcmp(entry->d_name, "..") != 0)) {
                     (void)::unlink((path_ + "/" + entry->d_name).c_str());
                 }
             }
@@ -71,7 +71,7 @@ class TempDir
         std::vector<std::string> names;
         if (DIR* const dir = ::opendir(path_.c_str()); dir != nullptr) {
             while (dirent const* entry = ::readdir(dir)) {
-                if (std::strcmp(entry->d_name, ".") != 0 && std::strcmp(entry->d_name, "..") != 0) {
+                if ((std::strcmp(entry->d_name, ".") != 0) && (std::strcmp(entry->d_name, "..") != 0)) {
                     names.emplace_back(entry->d_name);
                 }
             }
@@ -165,7 +165,7 @@ TEST(file_write, the_bytes_arrive_whole_and_no_temporary_is_left)
     EXPECT_TRUE(read_all(dir.file("model.bin")) == content);
     auto const names = dir.entries();
     EXPECT_EQ(names.size(), size_t{1});
-    EXPECT_TRUE(names.size() == 1 && names[0] == "model.bin");
+    EXPECT_TRUE((names.size() == 1) && (names[0] == "model.bin"));
 
     struct stat st{};
     EXPECT_EQ(::stat(dir.file("model.bin").c_str(), &st), 0);
@@ -214,7 +214,7 @@ TEST(file_write, a_temporary_left_by_a_crashed_earlier_life_is_overwritten)
     EXPECT_TRUE(read_all(dir.file("state")) == bytes_of("whole"));
     auto const names = dir.entries();
     EXPECT_EQ(names.size(), size_t{1});
-    EXPECT_TRUE(names.size() == 1 && names[0] == "state");
+    EXPECT_TRUE((names.size() == 1) && (names[0] == "state"));
 }
 
 TEST(file_write, an_interrupted_write_is_resumed_until_every_byte_is_out)
@@ -235,7 +235,7 @@ TEST(file_write, an_interrupted_write_is_resumed_until_every_byte_is_out)
     std::thread interrupter([&] {
         // The writer has filled the pipe once nothing more goes in: it is
         // in write(), or on its way back there, with bytes still to go.
-        for (int before = -1, now = bytes_in_pipe(fds[0]); now == 0 || now != before; now = bytes_in_pipe(fds[0])) {
+        for (int before = -1, now = bytes_in_pipe(fds[0]); (now == 0) || (now != before); now = bytes_in_pipe(fds[0])) {
             before = now;
             std::this_thread::yield();
         }

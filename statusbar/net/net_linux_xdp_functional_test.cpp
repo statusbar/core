@@ -597,7 +597,7 @@ TEST(xdp_integration, a_program_of_ours_the_pin_holds_is_swapped_for_the_new_one
         EXPECT_FALSE(ctx.adopted());
         first_id = ctx.program().id();
     }
-    EXPECT_TRUE(first_id != 0 && attached_id() == first_id);
+    EXPECT_TRUE((first_id != 0) && (attached_id() == first_id));
 
     // Second open, not adopting: the new program in place of the first, in
     // one request, under auto_ (attached before the bind).
@@ -612,7 +612,7 @@ TEST(xdp_integration, a_program_of_ours_the_pin_holds_is_swapped_for_the_new_one
             EXPECT_FALSE(ctx.adopted());
             EXPECT_TRUE(ctx.pinned());
             second_id = ctx.program().id();
-            EXPECT_TRUE(second_id != 0 && second_id != first_id);
+            EXPECT_TRUE((second_id != 0) && (second_id != first_id));
             EXPECT_EQ(attached_id(), second_id);
         }
     }
@@ -631,7 +631,7 @@ TEST(xdp_integration, a_program_of_ours_the_pin_holds_is_swapped_for_the_new_one
         if (status) {
             EXPECT_TRUE(ctx.program().swapped());
             third_id = ctx.program().id();
-            EXPECT_TRUE(third_id != 0 && third_id != second_id);
+            EXPECT_TRUE((third_id != 0) && (third_id != second_id));
             EXPECT_EQ(attached_id(), third_id);
         }
     }
@@ -879,7 +879,7 @@ TEST(xdp_integration, our_own_orphaned_attachment_is_replaced_whether_pinned_or_
     }
     // Unpinned, so closing detached it: the interface is clear again.
     auto const between = XdpProgram::query(if_index);
-    EXPECT_TRUE(between.has_value() && !between->has_value());
+    EXPECT_TRUE(between.has_value() && (!between->has_value()));
 
     // The same orphan, met by a pinned open: replaced and pinned.
     {
@@ -897,7 +897,7 @@ TEST(xdp_integration, our_own_orphaned_attachment_is_replaced_whether_pinned_or_
     }
     EXPECT_TRUE(XdpProgram::detach(if_index, "").has_value());  // detach only; pins stay
     auto const orphaned_again = XdpProgram::query(if_index);
-    EXPECT_TRUE(orphaned_again.has_value() && !orphaned_again->has_value());
+    EXPECT_TRUE(orphaned_again.has_value() && (!orphaned_again->has_value()));
     // Pins without an attachment are the other half-state, and a pinned
     // open replaces them too (adopt() refuses a pin whose program is not
     // the one on the interface).
@@ -1103,7 +1103,8 @@ TEST(xdp_integration, a_launch_time_the_nic_cannot_honour_is_refused_at_open)
     });
     EXPECT_FALSE(status.has_value());
     if (!status) {
-        EXPECT_TRUE(status.error() == XdpError::launch_time_not_supported || status.error() == XdpError::tx_metadata_not_supported);
+        EXPECT_TRUE(
+            (status.error() == XdpError::launch_time_not_supported) || (status.error() == XdpError::tx_metadata_not_supported));
     }
     EXPECT_FALSE(ctx.valid());
     EXPECT_FALSE(ctx.tx_launch_time());
@@ -1796,7 +1797,7 @@ TEST(xdp_integration, pinned_and_adopted_report_every_combination_truthfully)
             EXPECT_FALSE(ctx.adopted());
             EXPECT_TRUE(ctx.pinned());
         }
-        EXPECT_TRUE(!ctx.adopted() || ctx.pinned());
+        EXPECT_TRUE((!ctx.adopted()) || ctx.pinned());
     }
 }
 
@@ -1892,7 +1893,7 @@ auto write_own_map(char const* path, char const* line) -> bool
         return false;
     }
     bool const wrote = ::fputs(line, f) >= 0;
-    return ::fclose(f) == 0 && wrote;
+    return (::fclose(f) == 0) && wrote;
 }
 
 auto enter_private_namespaces() -> bool
@@ -2138,7 +2139,7 @@ auto lists_group(std::string const& device, std::string const& hex_address) -> b
     std::ifstream table{"/proc/net/dev_mcast"};
     std::string line;
     while (std::getline(table, line)) {
-        if (line.find(" " + device + " ") != std::string::npos && line.find(hex_address) != std::string::npos) {
+        if ((line.find(" " + device + " ") != std::string::npos) && (line.find(hex_address) != std::string::npos)) {
             return true;
         }
     }

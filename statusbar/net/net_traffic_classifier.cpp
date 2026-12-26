@@ -61,7 +61,7 @@ auto parse_frame_header(std::span<uint8_t const> frame) noexcept -> std::optiona
 
 constexpr auto vlan_pcp_mismatches(ClassifierRule const& rule, bool tagged, uint8_t pcp) noexcept -> bool
 {
-    return rule.vlan_pcp != 0xFF && tagged && pcp != rule.vlan_pcp;
+    return (rule.vlan_pcp != 0xFF) && tagged && (pcp != rule.vlan_pcp);
 }
 
 }  // namespace
@@ -75,21 +75,21 @@ auto TrafficClassifier::classify(std::span<uint8_t const> frame) const noexcept 
     auto const& [outer_ethertype, ethertype, is_vlan_tagged, vlan_vid, vlan_pcp, vlan_offset] = *parsed;
 
     // Evaluate rules in order — first match wins
-    for (auto const& rule : rules_) {
+    for (auto const& rule : rules_) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         // a. Ethertype check
-        if (rule.ethertype != 0 && rule.ethertype != ethertype) {
+        if ((rule.ethertype != 0) && (rule.ethertype != ethertype)) {
             continue;
         }
 
         // b. VLAN matching
-        if (rule.vlan_match == VlanMatch::untagged_only && is_vlan_tagged) {
+        if ((rule.vlan_match == VlanMatch::untagged_only) && is_vlan_tagged) {
             continue;
         }
-        if (rule.vlan_match == VlanMatch::tagged_any && !is_vlan_tagged) {
+        if ((rule.vlan_match == VlanMatch::tagged_any) && (!is_vlan_tagged)) {
             continue;
         }
         if (rule.vlan_match == VlanMatch::tagged_exact) {
-            if (!is_vlan_tagged || vlan_vid != rule.vlan_id) {
+            if ((!is_vlan_tagged) || (vlan_vid != rule.vlan_id)) {
                 continue;
             }
         }
@@ -103,7 +103,7 @@ auto TrafficClassifier::classify(std::span<uint8_t const> frame) const noexcept 
         if (rule.ip_protocol != 0) {
             bool const is_ipv4 = (ethertype == 0x0800U);
             bool const is_ipv6 = (ethertype == 0x86DDU);
-            if (!is_ipv4 && !is_ipv6) {
+            if ((!is_ipv4) && (!is_ipv6)) {
                 continue;
             }
             // IPv4: protocol field at IP header offset +9
@@ -118,7 +118,7 @@ auto TrafficClassifier::classify(std::span<uint8_t const> frame) const noexcept 
         }
 
         // e. UDP destination port check
-        if (rule.udp_port != 0) {
+        if (rule.udp_port != 0) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
             if (rule.ip_protocol != 17U) {
                 continue;
             }
@@ -145,7 +145,7 @@ auto TrafficClassifier::classify(std::span<uint8_t const> frame) const noexcept 
             }
             // UDP dest port is at offset 2 within the UDP header
             size_t const udp_port_offset = ip_start + ip_hdr_len + 2U;
-            if (frame.size() < udp_port_offset + 2U) {
+            if (frame.size() < (udp_port_offset + 2U)) {
                 continue;
             }
             uint16_t const dest_port = static_cast<uint16_t>(

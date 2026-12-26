@@ -64,7 +64,7 @@ struct ActionRecorder
 
     void operator()(State /*old_state*/, Event /*event*/, std::string_view action_name, State /*new_state*/) const
     {
-        if (last_action != nullptr && !action_name.empty()) {
+        if ((last_action != nullptr) && (!action_name.empty())) {
             *last_action = action_name;
         }
     }

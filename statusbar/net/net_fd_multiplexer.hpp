@@ -124,7 +124,7 @@ class FdMultiplexer
             bool const err = (ev.events & (EPOLLERR | EPOLLHUP)) != 0;
             visit(Event{
                 .tag = ev.data.u32,
-                .readable = (ev.events & EPOLLIN) != 0 || err,
+                .readable = ((ev.events & EPOLLIN) != 0) || err,
                 .writable = (ev.events & EPOLLOUT) != 0,
                 .error = err,
             });
@@ -135,10 +135,10 @@ class FdMultiplexer
         int const n = ::kevent(mux_.get(), nullptr, 0, events_.data(), int(events_.size()), &zero);
         for (int i = 0; i < n; ++i) {
             auto const& ev = events_[size_t(i)];
-            bool const err = (ev.flags & EV_ERROR) != 0 || (ev.flags & EV_EOF) != 0;
+            bool const err = ((ev.flags & EV_ERROR) != 0) || ((ev.flags & EV_EOF) != 0);
             visit(Event{
                 .tag = uint32_t(reinterpret_cast<uintptr_t>(ev.udata)),  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-                .readable = ev.filter == EVFILT_READ || err,
+                .readable = (ev.filter == EVFILT_READ) || err,
                 .writable = ev.filter == EVFILT_WRITE,
                 .error = err,
             });

@@ -106,7 +106,7 @@ concept PlainMessage = std::is_trivially_copyable_v<Msg>;
 /// empty one owns nothing. Policy::Fifo carries it, by move.
 template <typename Msg>
 concept OwningMessage =
-    !std::is_copy_constructible_v<Msg> && !std::is_copy_assignable_v<Msg> && std::is_nothrow_default_constructible_v<Msg> &&
+    (!std::is_copy_constructible_v<Msg>) && (!std::is_copy_assignable_v<Msg>) && std::is_nothrow_default_constructible_v<Msg> &&
     std::is_nothrow_move_constructible_v<Msg> && std::is_nothrow_move_assignable_v<Msg> && std::is_nothrow_destructible_v<Msg>;
 
 template <typename Msg, size_t Capacity, Policy P>
@@ -289,7 +289,7 @@ struct MessagePipe<Msg, 2, Policy::LatestWins>
 template <typename Msg, size_t N>
 struct MessagePipe<Msg, N, Policy::Fifo>
 {
-    static_assert(N >= 2 && (N & (N - 1)) == 0, "Fifo capacity must be a power of two ≥ 2");
+    static_assert((N >= 2) && ((N & (N - 1)) == 0), "Fifo capacity must be a power of two ≥ 2");
     static_assert(
         PlainMessage<Msg> || OwningMessage<Msg>, "Fifo requires a trivially-copyable Msg, or one that moves and cannot be copied");
 
@@ -302,7 +302,7 @@ struct MessagePipe<Msg, N, Policy::Fifo>
     [[nodiscard]] auto can_publish() const noexcept -> bool
     {
         size_t const t = tail_.load(std::memory_order_relaxed);
-        return t - head_.load(std::memory_order_acquire) < N;
+        return (t - head_.load(std::memory_order_acquire)) < N;
     }
 
     // Precondition: can_publish() returned true.
@@ -346,7 +346,7 @@ struct MessagePipe<Msg, N, Policy::Fifo>
         requires PlainMessage<Msg>
     {
         size_t const t = tail_.load(std::memory_order_relaxed);
-        if (t - head_.load(std::memory_order_acquire) >= N) {
+        if ((t - head_.load(std::memory_order_acquire)) >= N) {
             return nullptr;
         }
         return &slots_[t & mask_];
@@ -452,7 +452,7 @@ struct MessagePipe<Msg, N, Policy::Fifo>
 template <typename Msg, size_t N>
 struct MessagePipe<Msg, N, Policy::Timestamped>
 {
-    static_assert(N >= 2 && (N & (N - 1)) == 0, "Timestamped capacity must be a power of two ≥ 2");
+    static_assert((N >= 2) && ((N & (N - 1)) == 0), "Timestamped capacity must be a power of two ≥ 2");
     static_assert(std::is_trivially_copyable_v<Msg>, "Timestamped requires trivially-copyable Msg");
 
     struct Entry
@@ -470,7 +470,7 @@ struct MessagePipe<Msg, N, Policy::Timestamped>
     [[nodiscard]] auto can_publish() const noexcept -> bool
     {
         size_t const t = tail_.load(std::memory_order_relaxed);
-        return t - head_.load(std::memory_order_acquire) < N;
+        return (t - head_.load(std::memory_order_acquire)) < N;
     }
 
     // Precondition: can_publish() returned true.

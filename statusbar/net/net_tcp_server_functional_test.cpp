@@ -34,7 +34,7 @@ struct Client
     explicit Client(SocketAddress const& to, int sock_type = SOCK_STREAM)
     {
         fd = ::socket(to.family(), sock_type, 0);
-        if (fd >= 0 && ::connect(fd, to.sockaddr(), to.length()) < 0) {
+        if ((fd >= 0) && (::connect(fd, to.sockaddr(), to.length()) < 0)) {
             ::close(fd);
             fd = -1;
         }
@@ -160,7 +160,7 @@ class LocalPath
     [[nodiscard]] auto is_socket() const -> bool
     {
         struct stat st{};
-        return ::lstat(path_.c_str(), &st) == 0 && S_ISSOCK(st.st_mode);
+        return (::lstat(path_.c_str(), &st) == 0) && S_ISSOCK(st.st_mode);
     }
     [[nodiscard]] auto mode_bits() const -> unsigned
     {
@@ -204,7 +204,7 @@ class RawListener
     RawListener(SocketAddress const& at, int sock_type)
     {
         fd_ = ::socket(AF_UNIX, sock_type, 0);
-        if (fd_ >= 0 && ::bind(fd_, at.sockaddr(), at.length()) == 0) {
+        if ((fd_ >= 0) && (::bind(fd_, at.sockaddr(), at.length()) == 0)) {
             bound_ = ::listen(fd_, 4) == 0;
         }
     }
@@ -359,7 +359,7 @@ TEST(net_tcp_server, short_write_backpressure_completes)
     size_t received = 0;
     std::array<uint8_t, 65536> buf{};
     (void)::fcntl(c.fd, F_SETFL, O_NONBLOCK);
-    for (int i = 0; i < 20000 && received < handler.payload.size(); ++i) {
+    for (int i = 0; (i < 20000) && (received < handler.payload.size()); ++i) {
         pump(pool, 1, i + 1);
         for (;;) {
             auto const n = ::recv(c.fd, buf.data(), buf.size(), 0);
@@ -682,7 +682,7 @@ class PathClaimHolder
     explicit PathClaimHolder(std::string const& lock_path)
         : fd_{::open(lock_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600)}
     {
-        if (fd_ >= 0 && ::flock(fd_, LOCK_EX | LOCK_NB) < 0) {
+        if ((fd_ >= 0) && (::flock(fd_, LOCK_EX | LOCK_NB) < 0)) {
             ::close(fd_);
             fd_ = -1;
         }
@@ -841,9 +841,9 @@ TEST(net_tcp_server_local, a_seqpacket_message_longer_than_the_buffer_is_refused
     EXPECT_EQ(::send(fd, small.data(), small.size(), 0), ssize_t{2});
     std::array<uint8_t, 4> in{};
     auto const truncated = pool.read(handler.accepts[0], in);
-    EXPECT_TRUE(!truncated && truncated.error() == NetError::buffer_full);
+    EXPECT_TRUE((!truncated) && (truncated.error() == NetError::buffer_full));
     auto const next = pool.read(handler.accepts[0], in);  // the long one is gone, the next intact
-    EXPECT_TRUE(next && *next == 2 && in[0] == 9 && in[1] == 10);
+    EXPECT_TRUE(next && (*next == 2) && (in[0] == 9) && (in[1] == 10));
     ::close(fd);
 }
 
@@ -868,18 +868,18 @@ TEST(net_tcp_server_local, an_empty_seqpacket_message_is_not_eof)
     std::array<uint8_t, 16> in{};
     EXPECT_EQ(::send(fd, in.data(), 0, 0), ssize_t{0});
     auto const empty = pool.read(slot, in);  // skipped: nothing else queued yet
-    EXPECT_TRUE(!empty && empty.error() == NetError::would_block);
+    EXPECT_TRUE((!empty) && (empty.error() == NetError::would_block));
     std::array<uint8_t, 1> const one{7};
     EXPECT_EQ(::send(fd, in.data(), 0, 0), ssize_t{0});
     EXPECT_EQ(::send(fd, one.data(), one.size(), 0), ssize_t{1});
     auto const after = pool.read(slot, in);
-    EXPECT_TRUE(after && *after == 1 && in[0] == 7);
+    EXPECT_TRUE(after && (*after == 1) && (in[0] == 7));
     EXPECT_EQ(::send(fd, one.data(), one.size(), 0), ssize_t{1});
     ::close(fd);  // a message queued before the close is still read, then EOF
     auto const last = pool.read(slot, in);
-    EXPECT_TRUE(last && *last == 1);
+    EXPECT_TRUE(last && (*last == 1));
     auto const eof = pool.read(slot, in);
-    EXPECT_TRUE(eof && *eof == 0);
+    EXPECT_TRUE(eof && (*eof == 0));
 }
 
 TEST(net_tcp_server_local, empty_seqpacket_messages_queued_at_close_end_in_eof)
@@ -904,7 +904,7 @@ TEST(net_tcp_server_local, empty_seqpacket_messages_queued_at_close_end_in_eof)
     EXPECT_EQ(::send(fd, in.data(), 0, 0), ssize_t{0});
     ::close(fd);
     auto const eof = pool.read(handler.accepts[0], in);
-    EXPECT_TRUE(eof && *eof == 0);
+    EXPECT_TRUE(eof && (*eof == 0));
 }
 
 TEST(net_tcp_server_local, a_seqpacket_peer_shut_down_for_writing_is_eof)
@@ -927,6 +927,6 @@ TEST(net_tcp_server_local, a_seqpacket_peer_shut_down_for_writing_is_eof)
     std::array<uint8_t, 4> in{};
     EXPECT_EQ(::shutdown(fd, SHUT_WR), 0);
     auto const eof = pool.read(handler.accepts[0], in);
-    EXPECT_TRUE(eof && *eof == 0);
+    EXPECT_TRUE(eof && (*eof == 0));
     ::close(fd);
 }

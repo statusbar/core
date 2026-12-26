@@ -61,7 +61,7 @@ struct IeeeOrderedUInt
     // Helper to convert from network byte order to host byte order
     [[nodiscard]] static constexpr auto network_to_host(T network_value) noexcept -> T
     {
-        if constexpr (sizeof(T) == 1 || std::endian::native == std::endian::big) {
+        if constexpr ((sizeof(T) == 1) || (std::endian::native == std::endian::big)) {
             // Single byte or big endian host: no conversion needed
             return network_value;
         }
@@ -72,7 +72,7 @@ struct IeeeOrderedUInt
     // Helper to convert from host byte order to network byte order
     [[nodiscard]] static constexpr auto host_to_network(T host_value) noexcept -> T
     {
-        if constexpr (sizeof(T) == 1 || std::endian::native == std::endian::big) {
+        if constexpr ((sizeof(T) == 1) || (std::endian::native == std::endian::big)) {
             // Single byte or big endian host: no conversion needed
             return host_value;
         }

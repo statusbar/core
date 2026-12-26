@@ -26,18 +26,21 @@ namespace statusbar::net::netdev {
 // spells them as enumerators, which #if cannot see (only NETDEV_FAMILY_VERSION
 // is a macro), so the two later arrivals are found at configure time
 // (HAVE_NETDEV_XSK_FEATURES, HAVE_NETDEV_XSK_LAUNCH_TIME; net/CMakeLists.txt).
-static_assert(GENL_MESSAGE_HEADER == sizeof(genlmsghdr) && GENL_HEADER == NLMSG_HDRLEN + GENL_HDRLEN);
-static_assert(GENL_CONTROLLER_ID == GENL_ID_CTRL && CTRL_NEWFAMILY == CTRL_CMD_NEWFAMILY && CTRL_GETFAMILY == CTRL_CMD_GETFAMILY);
+static_assert((GENL_MESSAGE_HEADER == sizeof(genlmsghdr)) && (GENL_HEADER == (NLMSG_HDRLEN + GENL_HDRLEN)));
 static_assert(
-    CTRL_FAMILY_ID == CTRL_ATTR_FAMILY_ID && CTRL_FAMILY_NAME == CTRL_ATTR_FAMILY_NAME && MAX_FAMILY_NAME == GENL_NAMSIZ - 1);
+    (GENL_CONTROLLER_ID == GENL_ID_CTRL) && (CTRL_NEWFAMILY == CTRL_CMD_NEWFAMILY) && (CTRL_GETFAMILY == CTRL_CMD_GETFAMILY));
+static_assert(
+    (CTRL_FAMILY_ID == CTRL_ATTR_FAMILY_ID) && (CTRL_FAMILY_NAME == CTRL_ATTR_FAMILY_NAME) &&
+    (MAX_FAMILY_NAME == (GENL_NAMSIZ - 1)));
 #    if defined(NETDEV_FAMILY_VERSION)
-static_assert(FAMILY_NAME == NETDEV_FAMILY_NAME && FAMILY_VERSION == NETDEV_FAMILY_VERSION && CMD_DEV_GET == NETDEV_CMD_DEV_GET);
-static_assert(DEV_IFINDEX == NETDEV_A_DEV_IFINDEX && DEV_XDP_FEATURES == NETDEV_A_DEV_XDP_FEATURES);
+static_assert(
+    (FAMILY_NAME == NETDEV_FAMILY_NAME) && (FAMILY_VERSION == NETDEV_FAMILY_VERSION) && (CMD_DEV_GET == NETDEV_CMD_DEV_GET));
+static_assert((DEV_IFINDEX == NETDEV_A_DEV_IFINDEX) && (DEV_XDP_FEATURES == NETDEV_A_DEV_XDP_FEATURES));
 static_assert(DEV_XDP_ZC_MAX_SEGS == NETDEV_A_DEV_XDP_ZC_MAX_SEGS);
 #        if defined(HAVE_NETDEV_XSK_FEATURES)
 static_assert(
-    DEV_XDP_RX_METADATA_FEATURES == NETDEV_A_DEV_XDP_RX_METADATA_FEATURES && DEV_XSK_FEATURES == NETDEV_A_DEV_XSK_FEATURES);
-static_assert(XSK_TX_TIMESTAMP == NETDEV_XSK_FLAGS_TX_TIMESTAMP && XSK_TX_CHECKSUM == NETDEV_XSK_FLAGS_TX_CHECKSUM);
+    (DEV_XDP_RX_METADATA_FEATURES == NETDEV_A_DEV_XDP_RX_METADATA_FEATURES) && (DEV_XSK_FEATURES == NETDEV_A_DEV_XSK_FEATURES));
+static_assert((XSK_TX_TIMESTAMP == NETDEV_XSK_FLAGS_TX_TIMESTAMP) && (XSK_TX_CHECKSUM == NETDEV_XSK_FLAGS_TX_CHECKSUM));
 #        endif
 #    endif
 #    if defined(HAVE_NETDEV_XSK_LAUNCH_TIME)
@@ -116,10 +119,10 @@ auto genl_attributes(std::span<uint8_t const> const message, uint16_t const type
         return failure(netlink::bad_message());
     }
     size_t const length = netlink::load<uint32_t>(message, netlink::OFFSET_LENGTH);
-    bool const framed = length >= GENL_HEADER && length <= message.size();
+    bool const framed = (length >= GENL_HEADER) && (length <= message.size());
     bool const addressed =
-        netlink::load<uint16_t>(message, netlink::OFFSET_TYPE) == type && message[netlink::MESSAGE_HEADER] == cmd;
-    if (!framed || !addressed) {
+        (netlink::load<uint16_t>(message, netlink::OFFSET_TYPE) == type) && (message[netlink::MESSAGE_HEADER] == cmd);
+    if ((!framed) || (!addressed)) {
         return failure(netlink::bad_message());
     }
     return message.subspan(GENL_HEADER, length - GENL_HEADER);
@@ -151,7 +154,7 @@ template <typename Attributes>
 
 auto build_get_family(std::span<uint8_t> const out, std::string_view const name, uint32_t const seq) -> StatusValue<size_t>
 {
-    if (name.empty() || name.size() > MAX_FAMILY_NAME) {
+    if (name.empty() || (name.size() > MAX_FAMILY_NAME)) {
         return failure(std::make_error_code(std::errc::invalid_argument));
     }
     // The name travels with its NUL, as the controller expects a string attribute.

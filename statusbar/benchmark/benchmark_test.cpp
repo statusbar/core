@@ -231,7 +231,7 @@ TEST(hw_timer_basic, ticks_to_ns_is_whole_seconds_plus_the_remainder)
     EXPECT_EQ(HardwareTimer::ticks_to_ns(100'000 * per_second), int64_t{100'000} * 1'000'000'000);
     // Half a second, to the tick.
     int64_t const half = HardwareTimer::ticks_to_ns(per_second / 2);
-    EXPECT_TRUE(half >= 499'999'999 && half <= 500'000'000);
+    EXPECT_TRUE((half >= 499'999'999) && (half <= 500'000'000));
 }
 
 TEST_MAIN(statusbar_benchmark, benchmark_test)

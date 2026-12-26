@@ -65,7 +65,7 @@ namespace {
         return false;
     }
     for (size_t i = 0; i < a.size(); ++i) {
-        auto const lower = [](char c) { return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c; };
+        auto const lower = [](char c) { return ((c >= 'A') && (c <= 'Z')) ? char(c - 'A' + 'a') : c; };
         if (lower(a[i]) != lower(b[i])) {
             return false;
         }
@@ -100,7 +100,7 @@ namespace {
 /// @return the new length, or @p at unchanged when the name does not fit
 [[nodiscard]] auto append_to_list(std::span<char> list, size_t at, std::string_view name) noexcept -> size_t
 {
-    if (at + name.size() + 2 >= list.size()) {
+    if ((at + name.size() + 2) >= list.size()) {
         return at;
     }
     std::string_view const separator = at > 0 ? ", " : "";
@@ -132,10 +132,10 @@ namespace {
 [[nodiscard]] auto first_offered_subprotocol(std::string_view offered) noexcept -> std::string_view
 {
     auto chosen = offered.substr(0, offered.find(','));
-    while (!chosen.empty() && (chosen.front() == ' ' || chosen.front() == '\t')) {
+    while ((!chosen.empty()) && ((chosen.front() == ' ') || (chosen.front() == '\t'))) {
         chosen.remove_prefix(1);
     }
-    while (!chosen.empty() && (chosen.back() == ' ' || chosen.back() == '\t')) {
+    while ((!chosen.empty()) && ((chosen.back() == ' ') || (chosen.back() == '\t'))) {
         chosen.remove_suffix(1);
     }
     return chosen;
@@ -257,7 +257,7 @@ auto HttpEngine::Connection::reference_body(std::span<uint8_t const> bytes) noex
 
 auto HttpEngine::Connection::append_tx(std::span<uint8_t const> bytes) noexcept -> bool
 {
-    if (tx_len + bytes.size() > tx.size()) {
+    if ((tx_len + bytes.size()) > tx.size()) {
         return false;
     }
     // As a range: empty bytes may have no address, which memcpy may not be handed.
@@ -288,12 +288,12 @@ void HttpEngine::Connection::abandon_response() noexcept
 
 auto HttpEngine::Connection::tx_drained() const noexcept -> bool
 {
-    return tx_sent >= tx_len && body_sent >= body_size;
+    return (tx_sent >= tx_len) && (body_sent >= body_size);
 }
 
 auto HttpEngine::Connection::may_send() const noexcept -> bool
 {
-    return !response_staged && (state == ConnState::reading_body || state == ConnState::awaiting_response);
+    return (!response_staged) && ((state == ConnState::reading_body) || (state == ConnState::awaiting_response));
 }
 
 auto HttpEngine::Connection::tx_chars() noexcept -> char*
@@ -346,11 +346,11 @@ HttpEngine::HttpEngine(HttpLimits const& limits, StaticManifest const* static_ma
 
 auto HttpEngine::add_route(HttpMethod method, std::string path, HttpHandler& handler) -> bool
 {
-    if (path.empty() || path.front() != '/') {
+    if (path.empty() || (path.front() != '/')) {
         return false;
     }
     for (auto const& route : routes_) {
-        if (route.method == method && route.path == path) {
+        if ((route.method == method) && (route.path == path)) {
             return false;
         }
     }
@@ -360,7 +360,7 @@ auto HttpEngine::add_route(HttpMethod method, std::string path, HttpHandler& han
 
 auto HttpEngine::add_ws_route(std::string path, WsEndpoint& endpoint) -> bool
 {
-    if (path.empty() || path.front() != '/') {
+    if (path.empty() || (path.front() != '/')) {
         return false;
     }
     for (auto const& route : ws_routes_) {
@@ -370,7 +370,7 @@ auto HttpEngine::add_ws_route(std::string path, WsEndpoint& endpoint) -> bool
     }
     // First WebSocket route: size the per-slot reassembly buffers (still
     // startup — the reactor is not running yet).
-    if (!connections_.empty() && connections_.front().ws_msg.empty()) {
+    if ((!connections_.empty()) && connections_.front().ws_msg.empty()) {
         for (auto& c : connections_) {
             c.ws_msg.resize(limits_.max_ws_message);
         }
@@ -392,7 +392,7 @@ auto HttpEngine::find_ws_route(std::string_view path) const noexcept -> WsRoute 
 auto HttpEngine::find_route(HttpMethod method, std::string_view path) const noexcept -> HttpHandler*
 {
     for (auto const& route : routes_) {
-        if (route.method == method && route.path == path) {
+        if ((route.method == method) && (route.path == path)) {
             return route.handler;
         }
     }
@@ -423,7 +423,7 @@ void HttpEngine::append_allow_header(size_t slot, std::string_view path) noexcep
 
 auto HttpEngine::respond(size_t slot) noexcept -> std::optional<ResponseWriter>
 {
-    if (slot >= connections_.size() || !slot_open(slot) || connections_[slot].state != ConnState::awaiting_response) {
+    if ((slot >= connections_.size()) || (!slot_open(slot)) || (connections_[slot].state != ConnState::awaiting_response)) {
         return std::nullopt;
     }
     return ResponseWriter{*this, slot};
@@ -451,7 +451,7 @@ void HttpEngine::on_writable(size_t slot, int64_t now_ns)
             return;
         }
         auto& c = connections_[slot];
-        if (c.ws_mode && c.tx_sent >= c.tx_len && c.body_sent >= c.body_size) {
+        if (c.ws_mode && (c.tx_sent >= c.tx_len) && (c.body_sent >= c.body_size)) {
             ws_process(slot, now_ns);  // frames queued behind the drained frame
         } else if (c.state == ConnState::reading_head) {
             // A drained response may leave a pipelined request already
@@ -464,7 +464,7 @@ void HttpEngine::on_writable(size_t slot, int64_t now_ns)
 void HttpEngine::on_closed(size_t slot, int64_t /*now_ns*/)
 {
     auto& c = connections_[slot];
-    if (c.ws_mode && c.ws_endpoint != nullptr) {
+    if (c.ws_mode && (c.ws_endpoint != nullptr)) {
         c.ws_endpoint->on_ws_closed(slot);
     }
     c.closed();
@@ -483,17 +483,19 @@ void HttpEngine::tick(int64_t now_ns)
             if ((now_ns - c.ws_last_rx_ns) > limits_.ws_drop_ns) {
                 transport_->close(slot);
             } else if (
-                (now_ns - c.ws_last_rx_ns) > limits_.ws_ping_ns && (now_ns - c.ws_last_ping_ns) > limits_.ws_ping_ns &&
-                c.tx_sent >= c.tx_len && c.body_sent >= c.body_size && !c.ws_closing) {
+                ((now_ns - c.ws_last_rx_ns) > limits_.ws_ping_ns) && ((now_ns - c.ws_last_ping_ns) > limits_.ws_ping_ns) &&
+                (c.tx_sent >= c.tx_len) && (c.body_sent >= c.body_size) && (!c.ws_closing)) {
                 c.ws_last_ping_ns = now_ns;
                 (void)ws_stage_frame(slot, WsOpcode::ping, {}, false, now_ns);
             }
             continue;
         }
-        if (c.state == ConnState::reading_head && c.head_started && (now_ns - c.head_start_ns) > limits_.header_read_timeout_ns) {
+        if ((c.state == ConnState::reading_head) && c.head_started &&
+            ((now_ns - c.head_start_ns) > limits_.header_read_timeout_ns)) {
             respond_status(slot, 408, true, now_ns);
         } else if (
-            c.state == ConnState::reading_head && !c.head_started && (now_ns - c.idle_since_ns) > limits_.keep_alive_idle_ns) {
+            (c.state == ConnState::reading_head) && (!c.head_started) &&
+            ((now_ns - c.idle_since_ns) > limits_.keep_alive_idle_ns)) {
             transport_->close(slot);
         }
     }
@@ -577,7 +579,7 @@ void HttpEngine::pass_body_chunk(size_t slot, size_t len)
 {
     auto& c = connections_[slot];
     c.body_remaining -= len;
-    if (c.body_mode == BodyMode::streamed && c.handler != nullptr) {
+    if ((c.body_mode == BodyMode::streamed) && (c.handler != nullptr)) {
         c.handler->on_body_chunk(parsers_[slot].request(), std::span<uint8_t const>{discard_.data(), len});
     }
 }
@@ -623,7 +625,7 @@ auto HttpEngine::head_framing(HttpRequest const& request, size_t head_len, size_
     // 1xx to a 1.0 client is a framing error — and moot once any body
     // byte has arrived with the head.
     bool const expects_continue =
-        request.version_minor == 1 && body_len > body_in_rx && iequals(request.header("expect"), "100-continue");
+        (request.version_minor == 1) && (body_len > body_in_rx) && iequals(request.header("expect"), "100-continue");
     return {.head_len = head_len, .body_len = body_len, .body_in_rx = body_in_rx, .expects_continue = expects_continue};
 }
 
@@ -633,7 +635,7 @@ void HttpEngine::handle_complete_head(size_t slot, int64_t now_ns)
     auto const& request = parsers_[slot].request();
     HeadFraming const head = head_framing(request, parsers_[slot].consumed(), c.rx_len);
     c.begin_response(request.method == HttpMethod::head);
-    if (upgrade_if_websocket(slot, head, now_ns) || !choose_body_mode(slot, head, now_ns)) {
+    if (upgrade_if_websocket(slot, head, now_ns) || (!choose_body_mode(slot, head, now_ns))) {
         return;  // answered already
     }
     finish_head(slot, head, now_ns);
@@ -642,7 +644,7 @@ void HttpEngine::handle_complete_head(size_t slot, int64_t now_ns)
 auto HttpEngine::upgrade_if_websocket(size_t slot, HeadFraming const& head, int64_t now_ns) -> bool
 {
     auto const& request = parsers_[slot].request();
-    if (request.method != HttpMethod::get || head.body_len != 0) {
+    if ((request.method != HttpMethod::get) || (head.body_len != 0)) {
         return false;
     }
     auto const* ws_route = find_ws_route(request.path);
@@ -698,7 +700,7 @@ auto HttpEngine::reject_body(size_t slot, uint16_t status, HeadFraming const& he
     auto& c = connections_[slot];
     c.handler = nullptr;
     c.body_mode = BodyMode::discard;
-    if (head.body_len > limits_.max_body || head.expects_continue) {
+    if ((head.body_len > limits_.max_body) || head.expects_continue) {
         // Draining is what keeps keep-alive framing, but only
         // up to the buffered cap — not a rejected upload of
         // any size, at 4 KiB per pass with no timeout. A
@@ -737,7 +739,7 @@ void HttpEngine::finish_head(size_t slot, HeadFraming const& head, int64_t now_n
 {
     auto& c = connections_[slot];
     c.frame_body(head);
-    if (head.expects_continue && !answer_expect_continue(slot, now_ns)) {
+    if (head.expects_continue && (!answer_expect_continue(slot, now_ns))) {
         return;
     }
     if (c.body_remaining == 0) {
@@ -763,7 +765,7 @@ auto HttpEngine::answer_expect_continue(size_t slot, int64_t now_ns) -> bool
         std::span<uint8_t const>{
             reinterpret_cast<uint8_t const*>(CONTINUE_100.data()),  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
             CONTINUE_100.size()});
-    if (!n || *n != CONTINUE_100.size()) {
+    if ((!n) || (*n != CONTINUE_100.size())) {
         transport_->close(slot);
         return false;
     }
@@ -807,7 +809,7 @@ void HttpEngine::respond_unhandled(size_t slot, bool close_after, int64_t now_ns
         respond_status(slot, c.pending_status, close_after, now_ns);
         return;
     }
-    if (static_ != nullptr && (request.method == HttpMethod::get || request.method == HttpMethod::head)) {
+    if ((static_ != nullptr) && ((request.method == HttpMethod::get) || (request.method == HttpMethod::head))) {
         if (auto const* route = static_->find(request.path)) {
             serve_static(slot, *route, request, close_after, now_ns);
             return;
@@ -918,13 +920,13 @@ void HttpEngine::start_sending(size_t slot, bool close_after, int64_t now_ns)
 auto HttpEngine::read_some(size_t slot, std::span<uint8_t> out) noexcept -> std::optional<size_t>
 {
     auto const n = transport_->read(slot, out);
-    if (n && *n > 0) {
+    if (n && (*n > 0)) {
         return *n;
     }
     // Orderly EOF, or a hard error: either way the slot is finished. An
     // error left open would keep reporting readable (level-triggered) —
     // only would-block means "come back later".
-    if (!n && n.error() == net::NetError::would_block) {
+    if ((!n) && (n.error() == net::NetError::would_block)) {
         return std::nullopt;
     }
     transport_->close(slot);
@@ -934,7 +936,7 @@ auto HttpEngine::read_some(size_t slot, std::span<uint8_t> out) noexcept -> std:
 auto HttpEngine::stage_head(size_t slot, int head_len, int64_t now_ns) noexcept -> bool
 {
     auto& c = connections_[slot];
-    if (head_len >= 0 && size_t(head_len) < c.tx.size()) {
+    if ((head_len >= 0) && (size_t(head_len) < c.tx.size())) {
         c.tx_len = size_t(head_len);
         c.tx_sent = 0;
         return true;
@@ -971,7 +973,7 @@ auto HttpEngine::writer_add_header(size_t slot, std::string_view name, std::stri
 {
     auto& c = connections_[slot];
     auto const need = name.size() + 2 + value.size() + 2;
-    if (c.extra_len + need > c.extra.size()) {
+    if ((c.extra_len + need) > c.extra.size()) {
         return false;
     }
     (void)put(put(put(put(c.extra.data() + c.extra_len, name), ": "), value), "\r\n");
@@ -987,7 +989,7 @@ auto HttpEngine::writer_send(
     // (awaiting_response) may send: a send from on_headers, before the
     // body is framed, would leave handle_complete_head to clobber the
     // state machine behind it.
-    if (!c.may_send() || !slot_open(slot)) {
+    if ((!c.may_send()) || (!slot_open(slot))) {
         return false;
     }
     bool const was_awaiting = c.state == ConnState::awaiting_response;
@@ -997,7 +999,7 @@ auto HttpEngine::writer_send(
     // An asynchronous completion has no surrounding process() loop: a
     // pipelined request already in rx would otherwise wait forever. The
     // synchronous path must NOT re-enter process (its loop continues).
-    if (was_awaiting && slot_open(slot) && c.state == ConnState::reading_head) {
+    if (was_awaiting && slot_open(slot) && (c.state == ConnState::reading_head)) {
         process(slot, c.last_event_ns);
     }
     return true;
@@ -1008,7 +1010,8 @@ auto HttpEngine::send_response(
 {
     auto& c = connections_[slot];
     bool const close_after = !parsers_[slot].request().keep_alive;
-    if (!stage_response_head(slot, status, content_type, body.size(), close_after) || !stage_response_body(slot, body, external)) {
+    if ((!stage_response_head(slot, status, content_type, body.size(), close_after)) ||
+        (!stage_response_body(slot, body, external))) {
         return false;
     }
     c.response_staged = true;
@@ -1073,7 +1076,7 @@ void HttpEngine::pump_tx(size_t slot, int64_t now_ns)
                 return;  // backpressured: on_writable continues
             }
         }
-        if (!c.body_map.empty() && c.body_sent < c.body_size) {
+        if ((!c.body_map.empty()) && (c.body_sent < c.body_size)) {
             auto const remaining = c.body_map.subspan(size_t(c.body_sent));
             auto n = transport_->write(slot, remaining);
             if (!n) {
@@ -1085,7 +1088,7 @@ void HttpEngine::pump_tx(size_t slot, int64_t now_ns)
                 return;  // backpressured
             }
         }
-        if (c.body_fd >= 0 && c.body_sent < c.body_size) {
+        if ((c.body_fd >= 0) && (c.body_sent < c.body_size)) {
             if (!stage_file_chunk(slot)) {
                 return;
             }
@@ -1173,8 +1176,8 @@ void HttpEngine::try_upgrade(size_t slot, HttpRequest const& request, WsRoute co
         respond_status(slot, 426, !request.keep_alive, now_ns);  // plain GET on a WS path
         return;
     }
-    bool const valid = iequals(upgrade, "websocket") && !request.header("sec-websocket-key").empty() &&
-        request.header("sec-websocket-version") == "13";
+    bool const valid = iequals(upgrade, "websocket") && (!request.header("sec-websocket-key").empty()) &&
+        (request.header("sec-websocket-version") == "13");
     if (!valid) {
         respond_status(slot, 400, true, now_ns);
         return;
@@ -1250,7 +1253,7 @@ auto HttpEngine::ws_stage_frame(
 {
     auto& c = connections_[slot];
     // A previous frame still draining: refuse, never queue.
-    if (!c.tx_drained() || !ws_stage_frame_bytes(c, opcode, payload, external)) {
+    if ((!c.tx_drained()) || (!ws_stage_frame_bytes(c, opcode, payload, external))) {
         return false;
     }
     send_staged(slot, now_ns);
@@ -1265,7 +1268,7 @@ auto HttpEngine::ws_stage_frame_bytes(Connection& c, WsOpcode opcode, std::span<
     // is refused before anything is staged: a header left staged with no
     // frame to follow would make the connection look busy for good, and it
     // would neither send nor read again.
-    if (header_len == 0 || (!external && header_len + payload.size() > c.tx.size())) {
+    if ((header_len == 0) || ((!external) && ((header_len + payload.size()) > c.tx.size()))) {
         return false;
     }
     c.stage_tx(header_len);
@@ -1278,7 +1281,7 @@ auto HttpEngine::ws_stage_frame_bytes(Connection& c, WsOpcode opcode, std::span<
 
 auto HttpEngine::ws_send(size_t slot, std::span<uint8_t const> payload, bool is_text) noexcept -> bool
 {
-    if (slot >= connections_.size() || !slot_open(slot) || !connections_[slot].ws_mode || connections_[slot].ws_closing) {
+    if ((slot >= connections_.size()) || (!slot_open(slot)) || (!connections_[slot].ws_mode) || connections_[slot].ws_closing) {
         return false;
     }
     return ws_stage_frame(slot, is_text ? WsOpcode::text : WsOpcode::binary, payload, false, connections_[slot].last_event_ns);
@@ -1286,7 +1289,7 @@ auto HttpEngine::ws_send(size_t slot, std::span<uint8_t const> payload, bool is_
 
 auto HttpEngine::ws_send_external(size_t slot, std::span<uint8_t const> payload, bool is_text) noexcept -> bool
 {
-    if (slot >= connections_.size() || !slot_open(slot) || !connections_[slot].ws_mode || connections_[slot].ws_closing) {
+    if ((slot >= connections_.size()) || (!slot_open(slot)) || (!connections_[slot].ws_mode) || connections_[slot].ws_closing) {
         return false;
     }
     return ws_stage_frame(slot, is_text ? WsOpcode::text : WsOpcode::binary, payload, true, connections_[slot].last_event_ns);
@@ -1294,7 +1297,7 @@ auto HttpEngine::ws_send_external(size_t slot, std::span<uint8_t const> payload,
 
 void HttpEngine::ws_close(size_t slot, uint16_t code) noexcept
 {
-    if (slot >= connections_.size() || !slot_open(slot) || !connections_[slot].ws_mode || connections_[slot].ws_closing) {
+    if ((slot >= connections_.size()) || (!slot_open(slot)) || (!connections_[slot].ws_mode) || connections_[slot].ws_closing) {
         return;
     }
     ws_fail(slot, code, connections_[slot].last_event_ns);
@@ -1307,7 +1310,7 @@ void HttpEngine::ws_process(size_t slot, int64_t now_ns)
     // Frames are read only while the previous one's reply has drained; in
     // between, the bytes wait in the socket and must not re-wake the poll.
     if (slot_open(slot)) {
-        transport_->set_read_interest(slot, c.tx_sent >= c.tx_len && c.body_sent >= c.body_size);
+        transport_->set_read_interest(slot, (c.tx_sent >= c.tx_len) && (c.body_sent >= c.body_size));
     }
 }
 
@@ -1345,11 +1348,11 @@ auto HttpEngine::ws_frame_ready(size_t slot, WsFrameHeader& header, int64_t now_
     if (parsed == WsParse::need_more) {
         return FrameReady::need_bytes;
     }
-    if (header.payload_len > limits_.max_ws_message || header.header_len + header.payload_len > c.rx.size()) {
+    if ((header.payload_len > limits_.max_ws_message) || ((header.header_len + header.payload_len) > c.rx.size())) {
         ws_fail(slot, 1009, now_ns);
         return FrameReady::failed;
     }
-    return c.rx_len < header.header_len + header.payload_len ? FrameReady::need_bytes : FrameReady::ready;
+    return c.rx_len < (header.header_len + header.payload_len) ? FrameReady::need_bytes : FrameReady::ready;
 }
 
 auto HttpEngine::ws_read_more(size_t slot, int64_t now_ns) -> bool
@@ -1438,7 +1441,7 @@ auto HttpEngine::ws_append_message(size_t slot, WsFrameHeader const& header, std
     -> FrameOutcome
 {
     auto& c = connections_[slot];
-    if (c.ws_msg_len + payload.size() > c.ws_msg.size()) {
+    if ((c.ws_msg_len + payload.size()) > c.ws_msg.size()) {
         ws_fail(slot, 1009, now_ns);
         return FrameOutcome::failed;
     }
@@ -1456,8 +1459,8 @@ auto HttpEngine::ws_finish_frame(size_t slot, WsFrameHeader const& header, Frame
         transport_->close(slot);
         return false;
     }
-    bool const message_done = !ws_is_control(header.opcode) && header.fin;
-    if (!message_done || c.ws_endpoint == nullptr) {
+    bool const message_done = (!ws_is_control(header.opcode)) && header.fin;
+    if ((!message_done) || (c.ws_endpoint == nullptr)) {
         return true;
     }
     return ws_deliver_message(slot);

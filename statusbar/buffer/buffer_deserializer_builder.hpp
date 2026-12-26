@@ -93,7 +93,7 @@ class BufferDeserializer
     ///
     [[nodiscard]] auto reset(size_t const position = 0) noexcept -> bool
     {
-        if (position >= buffer_.size() && !buffer_.empty()) {
+        if ((position >= buffer_.size()) && (!buffer_.empty())) {
             next_span_ = {};
             return false;
         }
@@ -219,7 +219,7 @@ class BufferDeserializer
     {
         auto const required_length = sizeof(T);
         auto const next_size = next_span_.size();
-        STATUSBAR_ASSERT(next_size >= required_length && "parse_unchecked: insufficient data");
+        STATUSBAR_ASSERT((next_size >= required_length) && "parse_unchecked: insufficient data");
         span_load(*result, next_span_);
         next_span_ = next_span_.subspan(required_length);
     }
@@ -356,7 +356,7 @@ class BufferDeserializerBuilder
     ///
     auto fail(std::error_code const error) noexcept -> BufferDeserializerBuilder&
     {
-        if (!error_ && error) {
+        if ((!error_) && error) {
             error_ = error;
         }
         return *this;
@@ -409,7 +409,7 @@ class BufferDeserializerBuilder
     auto seek(Position const position, Length const required_length) noexcept -> BufferDeserializerBuilder&
     {
         if (!error_) {
-            if (!deserializer_.reset(position.value) || !deserializer_.can_peek(required_length.value)) {
+            if ((!deserializer_.reset(position.value)) || (!deserializer_.can_peek(required_length.value))) {
                 error_ = BufferError::insufficient_data;
             }
         }

@@ -36,7 +36,7 @@ namespace statusbar::checksum {
 {
     uint32_t sum = initial;
     size_t i = 0;
-    for (; i + 1 < data.size(); i += 2) {
+    for (; (i + 1) < data.size(); i += 2) {
         sum += (static_cast<uint32_t>(data[i]) << 8U) | static_cast<uint32_t>(data[i + 1]);
     }
     if (i < data.size()) {

@@ -41,7 +41,7 @@ class TempFile
         for (size_t i = 0; i < size; ++i) {
             bytes[i] = static_cast<uint8_t>((i * 7 + 3) & 0xffU);
         }
-        if (fd_ >= 0 && size > 0) {
+        if ((fd_ >= 0) && (size > 0)) {
             (void)::write(fd_, bytes.data(), bytes.size());
         }
     }
@@ -84,7 +84,7 @@ auto mapped_pages(std::span<uint8_t const> const bytes) -> long
         return -1;
     }
     long count = 0;
-    for (size_t offset = 0; offset < bytes.size() && count >= 0; offset += page) {
+    for (size_t offset = 0; (offset < bytes.size()) && (count >= 0); offset += page) {
         uint64_t entry = 0;
         auto const index = std::bit_cast<uintptr_t>(bytes.data() + offset) / page;
         auto const got = ::pread(fd, &entry, sizeof(entry), static_cast<off_t>(index * sizeof(entry)));
@@ -216,7 +216,7 @@ TEST(mem_mapped_file, lock_range_locks_the_pages_and_unlock_range_frees_them)
 
     auto locked = mapped->lock_range(page, page * 2);
     if (!locked) {
-        EXPECT_TRUE(errno_of(locked.error()) == ENOMEM || errno_of(locked.error()) == EPERM);
+        EXPECT_TRUE((errno_of(locked.error()) == ENOMEM) || (errno_of(locked.error()) == EPERM));
         SKIP("mlock is not permitted here (RLIMIT_MEMLOCK / CAP_IPC_LOCK)");
     }
     long const during = vm_lck_kb();

@@ -226,7 +226,7 @@ class AtomicWakeStats : public AtomicWakeStatsBase
                 out = std::format_to(out, "\n  --- Error Distribution ---\n");
                 out = error_histogram.format_to(out);
             }
-            if (duration_histogram.num_bins > 0 && duration.has_samples()) {
+            if ((duration_histogram.num_bins > 0) && duration.has_samples()) {
                 out = std::format_to(out, "\n  --- Duration Distribution ---\n");
                 out = duration_histogram.format_to(out);
             }

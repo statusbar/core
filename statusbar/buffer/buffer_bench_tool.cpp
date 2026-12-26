@@ -127,7 +127,7 @@ void bench_mutable_buffer_append()
                 for (size_t k = 0; k < n; ++k) {
                     MutableBuffer mb{std::span<uint8_t>{storage}};
                     size_t written = 0;
-                    while (written + chunk_size <= storage.size()) {
+                    while ((written + chunk_size) <= storage.size()) {
                         auto status = mb.append(std::span<uint8_t const>{chunk});
                         do_not_optimize(status);
                         written += chunk_size;

@@ -100,9 +100,9 @@ inline constexpr ClockIdentity GRANDMASTER_TAI_FROM_NATIONAL_LAB{0x70, 0xB3, 0xD
 /// Returns true if `id` matches any of the well-known TAI-source sentinels.
 [[nodiscard]] constexpr auto is_well_known_grandmaster(ClockIdentity const& id) noexcept -> bool
 {
-    return id == GRANDMASTER_TAI_FROM_GPS || id == GRANDMASTER_TAI_FROM_GALILEO || id == GRANDMASTER_TAI_FROM_GLONASS ||
-        id == GRANDMASTER_TAI_FROM_BEIDOU || id == GRANDMASTER_TAI_FROM_QZSS || id == GRANDMASTER_TAI_FROM_GNSS_UNSPECIFIED ||
-        id == GRANDMASTER_TAI_FROM_NATIONAL_LAB;
+    return (id == GRANDMASTER_TAI_FROM_GPS) || (id == GRANDMASTER_TAI_FROM_GALILEO) || (id == GRANDMASTER_TAI_FROM_GLONASS) ||
+        (id == GRANDMASTER_TAI_FROM_BEIDOU) || (id == GRANDMASTER_TAI_FROM_QZSS) || (id == GRANDMASTER_TAI_FROM_GNSS_UNSPECIFIED) ||
+        (id == GRANDMASTER_TAI_FROM_NATIONAL_LAB);
 }
 
 }  // namespace statusbar::tsn

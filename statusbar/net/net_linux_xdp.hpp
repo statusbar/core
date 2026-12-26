@@ -519,7 +519,7 @@ class TxProgress
     /// flush late when the thread has stopped, which is accepted.
     [[nodiscard]] constexpr auto stalled(TxRingState const ring) noexcept -> bool
     {
-        bool const stuck = last_.pending != 0 && ring.pending != 0 && ring.progress == last_.progress;
+        bool const stuck = (last_.pending != 0) && (ring.pending != 0) && (ring.progress == last_.progress);
         last_ = ring;
         return stuck;
     }
@@ -593,7 +593,7 @@ struct AttachPlan
 /// @param err The errno from a refused sendto
 [[nodiscard]] constexpr auto transient_kick_errno(int const err) noexcept -> bool
 {
-    return err == EAGAIN || err == EWOULDBLOCK || err == EBUSY || err == ENOBUFS || err == ENETDOWN;
+    return (err == EAGAIN) || (err == EWOULDBLOCK) || (err == EBUSY) || (err == ENOBUFS) || (err == ENETDOWN);
 }
 
 /// What the kernel let us learn about a program attached to an interface.
@@ -629,7 +629,7 @@ enum class AttachedProgramOwner : uint8_t
         case AttachedProgramOwner::unknown:
             break;
     }
-    if (pinned_id != 0 && pinned_id == id) {
+    if ((pinned_id != 0) && (pinned_id == id)) {
         return true;
     }
     return failure(XdpError::program_unidentifiable);
@@ -680,7 +680,7 @@ template <typename Attempt, typename Pause>
 [[nodiscard]] constexpr auto retry_while_busy(size_t const retries, Attempt attempt, Pause pause) -> int
 {
     int result = attempt();
-    for (size_t i = 0; i < retries && result == -EBUSY; ++i) {
+    for (size_t i = 0; (i < retries) && (result == -EBUSY); ++i) {
         pause();
         result = attempt();
     }
@@ -985,7 +985,7 @@ inline constexpr size_t xdp_min_frame_size = 2048;
 /// @param page_size The host's page size, from sysconf(_SC_PAGESIZE)
 [[nodiscard]] constexpr auto umem_geometry_is_valid(size_t frame_size, size_t headroom, size_t page_size) noexcept -> bool
 {
-    if (frame_size < xdp_min_frame_size || frame_size > page_size) {
+    if ((frame_size < xdp_min_frame_size) || (frame_size > page_size)) {
         return false;
     }
     if ((frame_size & (frame_size - 1)) != 0) {
@@ -993,7 +993,7 @@ inline constexpr size_t xdp_min_frame_size = 2048;
     }
     // The kernel's own headroom comes out of the frame first, and what is left
     // has to be able to hold something.
-    return headroom < frame_size - xdp_packet_headroom;
+    return headroom < (frame_size - xdp_packet_headroom);
 }
 
 }  // namespace detail
@@ -1046,7 +1046,7 @@ namespace detail {
 /// @param attached The mode the program is attached in
 [[nodiscard]] constexpr auto bind_flags_for(XdpBindMode const bind, XdpAttachMode const attached) noexcept -> uint16_t
 {
-    if (bind == XdpBindMode::auto_ && attached == XdpAttachMode::generic) {
+    if ((bind == XdpBindMode::auto_) && (attached == XdpAttachMode::generic)) {
         return XDP_COPY;
     }
     return bind_flags(bind);
@@ -1062,7 +1062,7 @@ inline void pause_for_busy_bind() noexcept
     // nanosleep() writes back what is left of the pause when a signal cuts
     // it short, so this resumes the same 10 ms rather than starting it over
     // and stretching the bound.
-    while (::nanosleep(&remaining, &remaining) != 0 && errno == EINTR) {
+    while ((::nanosleep(&remaining, &remaining) != 0) && (errno == EINTR)) {
     }
 }
 
@@ -1198,7 +1198,7 @@ class UmemRegion
     /// it.
     [[nodiscard]] auto tx_metadata_span(uint64_t addr) noexcept -> std::span<uint8_t>
     {
-        if (tx_metadata_len_ == 0 || headroom_ < tx_metadata_len_) {
+        if ((tx_metadata_len_ == 0) || (headroom_ < tx_metadata_len_)) {
             return {};
         }
         return {area_ + addr + headroom_ - tx_metadata_len_, tx_metadata_len_};
@@ -1390,7 +1390,7 @@ class BpfAttachment
             // A refusal because something is already there is somebody
             // else's program - open() has cleared away anything of ours
             // first - or one that arrived in the gap: theirs, not replaced.
-            return failure(ret == -EBUSY || ret == -EEXIST ? XdpError::foreign_program : XdpError::bpf_attach_failed);
+            return failure((ret == -EBUSY) || (ret == -EEXIST) ? XdpError::foreign_program : XdpError::bpf_attach_failed);
         }
         hold(std::move(obj), if_index, mode);
         return success();
@@ -1410,14 +1410,14 @@ class BpfAttachment
     /// @param old_prog_fd A descriptor for the attached program being replaced
     [[nodiscard]] auto replace(
         BpfObject&& obj, int const prog_fd, unsigned int const if_index, XdpAttachMode const mode, int const old_prog_fd) -> Status
-    {
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         detach();
         bpf_xdp_attach_opts opts{};
         opts.sz = sizeof(opts);
         opts.old_prog_fd = old_prog_fd;
         int const ret = bpf_xdp_attach(static_cast<int>(if_index), prog_fd, attach_flags(mode) | XDP_FLAGS_REPLACE, &opts);
         if (ret != 0) {
-            return failure(ret == -EBUSY || ret == -EEXIST ? XdpError::foreign_program : XdpError::bpf_attach_failed);
+            return failure((ret == -EBUSY) || (ret == -EEXIST) ? XdpError::foreign_program : XdpError::bpf_attach_failed);
         }
         hold(std::move(obj), if_index, mode);
         return success();
@@ -1434,7 +1434,7 @@ class BpfAttachment
             return bpf_xdp_attach(static_cast<int>(if_index), prog_fd, attach_flags(mode) | XDP_FLAGS_UPDATE_IF_NOEXIST, nullptr);
         };
         int const first = attempt(plan.first);
-        if (first == 0 || !plan.fallback.has_value()) {
+        if ((first == 0) || (!plan.fallback.has_value())) {
             return {first, plan.first};
         }
         return {attempt(*plan.fallback), *plan.fallback};
@@ -1622,7 +1622,7 @@ class BpfState
     [[nodiscard]] auto unregister_tap() -> Status
     {
         uint32_t zero_key = 0;
-        if (bpf_map_delete_elem(devmap_fd_, &zero_key) != 0 && errno != ENOENT) {
+        if ((bpf_map_delete_elem(devmap_fd_, &zero_key) != 0) && (errno != ENOENT)) {
             return failure(XdpError::bpf_map_update_failed);
         }
         return success();
@@ -1873,7 +1873,7 @@ class XdpContext
     /// @param ret The sendto return value
     [[nodiscard]] static auto is_transient_send_error(ssize_t ret) -> bool
     {
-        return ret < 0 && detail::transient_kick_errno(errno);
+        return (ret < 0) && detail::transient_kick_errno(errno);
     }
 
     /// Tell the kernel there are frames in the TX ring, when there are.
@@ -2081,7 +2081,7 @@ class XdpContext
         bool const busy_polled = zero_copy_ && napi_busy_poll_.polling();
         bool const stalled = busy_polled && tx_progress_.stalled(tx_ring_state());
         stats_.tx_flush_stalled += stalled ? 1U : 0U;
-        if (busy_polled && !stalled) {
+        if (busy_polled && (!stalled)) {
             return false;
         }
         return tx_pending_.exchange(false, std::memory_order_acq_rel) || stalled;

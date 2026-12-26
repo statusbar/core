@@ -145,8 +145,8 @@ constexpr char const* XDP_PROGRAM_NAME = "xdp_filter_prog";
     if (bpf_map_get_info_by_fd(map_fd, &info, &length) != 0) {
         return false;
     }
-    return info.type == static_cast<uint32_t>(type) && info.key_size == key_size && info.value_size == value_size &&
-        info.max_entries == max_entries;
+    return (info.type == static_cast<uint32_t>(type)) && (info.key_size == key_size) && (info.value_size == value_size) &&
+        (info.max_entries == max_entries);
 }
 
 /// A descriptor that closes itself, for the handles bpf_obj_get() returns
@@ -198,7 +198,7 @@ class OwnedFd
 /// pin can live at, so what is left here is permissions and ENOSPC.
 /// @param pin_path The pin directory, which must be under BPFFS_ROOT
 [[nodiscard]] auto prepare_pin_dir(std::string_view const pin_path) -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // Re-asked rather than assumed: this function creates directories, and it
     // must not be possible to reach it with a path open() did not vet.
     if (auto status = XdpProgram::pinnable(pin_path); !status) {
@@ -213,12 +213,12 @@ class OwnedFd
     for (size_t slash = pin_path.find('/', root.size() + 1); slash != std::string_view::npos;
          slash = pin_path.find('/', slash + 1)) {
         std::string const parent{pin_path.substr(0, slash)};
-        if (::mkdir(parent.c_str(), PinDirMode) != 0 && errno != EEXIST) {
+        if ((::mkdir(parent.c_str(), PinDirMode) != 0) && (errno != EEXIST)) {
             return failure(std::error_code{errno, std::generic_category()});
         }
     }
     std::string const leaf{pin_path};
-    if (::mkdir(leaf.c_str(), PinDirMode) != 0 && errno != EEXIST) {
+    if ((::mkdir(leaf.c_str(), PinDirMode) != 0) && (errno != EEXIST)) {
         return failure(std::error_code{errno, std::generic_category()});
     }
     return success();
@@ -399,8 +399,8 @@ auto XdpProgram::pinnable([[maybe_unused]] std::string_view const pin_path) -> S
     // The shape first, which is pure: a pin has to live inside the bpf
     // filesystem and name something below its root, by components that
     // stay below it.
-    if (!pin_path.starts_with(BPFFS_ROOT) || pin_path.size() <= BPFFS_ROOT.size() || pin_path[BPFFS_ROOT.size()] != '/' ||
-        !pin_components_valid(pin_path.substr(BPFFS_ROOT.size() + 1))) {
+    if ((!pin_path.starts_with(BPFFS_ROOT)) || (pin_path.size() <= BPFFS_ROOT.size()) || (pin_path[BPFFS_ROOT.size()] != '/') ||
+        (!pin_components_valid(pin_path.substr(BPFFS_ROOT.size() + 1)))) {
         return failure(XdpError::invalid_pin_path);
     }
 #if defined(__linux__) && defined(HAVE_XDP)
@@ -503,7 +503,7 @@ auto unpin(std::string_view const pin_path, Keep const& keep_first_error) -> voi
         if (path.empty()) {
             continue;
         }
-        if (::unlink(path.c_str()) != 0 && errno != ENOENT) {
+        if ((::unlink(path.c_str()) != 0) && (errno != ENOENT)) {
             keep_first_error(failure(std::error_code{errno, std::generic_category()}));
         }
     }
@@ -557,7 +557,7 @@ auto detach_ours(unsigned int const if_index, uint32_t const pinned_id, Keep con
 #endif  // __linux__ && HAVE_XDP
 
 auto XdpProgram::detach([[maybe_unused]] unsigned int const if_index, [[maybe_unused]] std::string_view const pin_path) -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
 #if defined(__linux__) && defined(HAVE_XDP)
     // This call unlinks files and removes a directory, so the path has to be
     // one a pin could be at before any of that happens. Without the check a
@@ -581,7 +581,7 @@ auto XdpProgram::detach([[maybe_unused]] unsigned int const if_index, [[maybe_un
 
     Status result = success();
     auto const keep_first_error = [&result](Status status) noexcept {
-        if (!status && result) {
+        if ((!status) && result) {
             result = status;
         }
     };
@@ -606,7 +606,7 @@ namespace {
 constexpr size_t KERNEL_STAT_COUNT = 6;
 
 static_assert(
-    sizeof(struct xdp_statistics) == KERNEL_STAT_COUNT * sizeof(uint64_t),
+    sizeof(struct xdp_statistics) == (KERNEL_STAT_COUNT * sizeof(uint64_t)),
     "struct xdp_statistics has grown: add the new counters to XdpKernelStats and raise KERNEL_STAT_COUNT");
 
 }  // namespace
@@ -792,8 +792,8 @@ auto detail::UmemRegion::create_refusal() const noexcept -> XdpError
     // xsk_umem__create reports every reason as one EINVAL. The geometry was
     // checked before this, so with metadata asked for, EINVAL (or a kernel
     // saying so in as many words) is the kernel not having TX metadata.
-    bool const no_metadata = create_errno_ == EINVAL || create_errno_ == ENOTSUP || create_errno_ == EOPNOTSUPP;
-    return tx_metadata_len_ != 0 && no_metadata ? XdpError::tx_metadata_not_supported : XdpError::umem_creation_failed;
+    bool const no_metadata = (create_errno_ == EINVAL) || (create_errno_ == ENOTSUP) || (create_errno_ == EOPNOTSUPP);
+    return (tx_metadata_len_ != 0) && no_metadata ? XdpError::tx_metadata_not_supported : XdpError::umem_creation_failed;
 }
 
 void detail::UmemRegion::close() noexcept
@@ -814,7 +814,7 @@ void detail::UmemRegion::close() noexcept
 }
 
 auto detail::BpfState::load(std::span<CompiledRule<32> const> rules, XdpAction default_action) -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     close();
     default_action_ = default_action;
 
@@ -832,7 +832,7 @@ auto detail::BpfState::load(std::span<CompiledRule<32> const> rules, XdpAction d
     struct bpf_map* devmap = bpf_object__find_map_by_name(obj.get(), "devmap");
 
     auto are_xdp_maps_valid = [](bpf_map* rm, bpf_map* xsk, bpf_map* dev) -> bool {
-        return rm != nullptr && xsk != nullptr && dev != nullptr;
+        return (rm != nullptr) && (xsk != nullptr) && (dev != nullptr);
     };
     if (!are_xdp_maps_valid(rules_map, xsk_map, devmap)) {
         return failure(XdpError::bpf_load_failed);
@@ -877,7 +877,7 @@ auto detail::BpfState::adopt(
     OwnedFd rules_map{bpf_obj_get(XdpProgram::pin_entry(pin_path, XdpProgram::PIN_RULES_MAP).c_str())};
     OwnedFd xsk_map{bpf_obj_get(XdpProgram::pin_entry(pin_path, XdpProgram::PIN_XSK_MAP).c_str())};
     OwnedFd devmap{bpf_obj_get(XdpProgram::pin_entry(pin_path, XdpProgram::PIN_DEVMAP).c_str())};
-    if (!prog.valid() || !rules_map.valid() || !xsk_map.valid() || !devmap.valid()) {
+    if ((!prog.valid()) || (!rules_map.valid()) || (!xsk_map.valid()) || (!devmap.valid())) {
         return failure(XdpError::bpf_load_failed);
     }
 
@@ -918,8 +918,8 @@ auto detail::BpfState::adopt(
         return failure(XdpError::foreign_program);
     }
     XdpPinIdentity const self = XdpProgram::identity();
-    if (stored.program_hash != self.program_hash || stored.window_bytes != self.window_bytes ||
-        stored.max_rules != self.max_rules) {
+    if ((stored.program_hash != self.program_hash) || (stored.window_bytes != self.window_bytes) ||
+        (stored.max_rules != self.max_rules)) {
         return failure(XdpError::pin_not_adoptable);
     }
 
@@ -935,7 +935,7 @@ auto detail::BpfState::adopt(
     if (!attached) {
         return failure(attached.error());
     }
-    if (!attached->has_value() || (*attached)->program_id != id) {
+    if ((!attached->has_value()) || ((*attached)->program_id != id)) {
         return failure(XdpError::bpf_attach_failed);
     }
     // And attached the way this open() would attach it. A generic-mode
@@ -943,7 +943,7 @@ auto detail::BpfState::adopt(
     // a caller who asked for generic asked for: either is replaced, which
     // the fresh path does, rather than adopted into a policy it breaks.
     XdpAttachMode const mode = (*attached)->mode;
-    if (mode != plan.first && mode != plan.fallback) {
+    if ((mode != plan.first) && (mode != plan.fallback)) {
         return failure(XdpError::pin_not_adoptable);
     }
     attachment_.adopt(if_index, mode);
@@ -1061,7 +1061,7 @@ struct SwapTarget
 /// Whether `mode` is one the plan would attach in.
 [[nodiscard]] auto plan_allows(detail::AttachPlan const& plan, XdpAttachMode const mode) noexcept -> bool
 {
-    return plan.first == mode || plan.fallback == mode;
+    return (plan.first == mode) || (plan.fallback == mode);
 }
 
 /// The attached program to swap for the new one, or nullopt when there is
@@ -1072,13 +1072,13 @@ struct SwapTarget
 /// said what is there is ours.
 [[nodiscard]] auto swap_target(unsigned int const if_index, std::string_view const pin_path, detail::AttachPlan const& plan)
     -> std::optional<SwapTarget>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     auto const attached = XdpProgram::query(if_index);
-    if (!attached || !attached->has_value() || (*attached)->program_id == 0) {
+    if ((!attached) || (!attached->has_value()) || ((*attached)->program_id == 0)) {
         return std::nullopt;
     }
     uint32_t const pinned = pinned_program_id(pin_path);
-    if (pinned == 0 || pinned != (*attached)->program_id || !plan_allows(plan, (*attached)->mode)) {
+    if ((pinned == 0) || (pinned != (*attached)->program_id) || (!plan_allows(plan, (*attached)->mode))) {
         return std::nullopt;
     }
     OwnedFd prog{bpf_obj_get(XdpProgram::pin_entry(pin_path, XdpProgram::PIN_PROG).c_str())};
@@ -1100,7 +1100,7 @@ auto unpin_only(std::string_view const pin_path) -> void
 auto detail::BpfState::install_tcam_rules(std::span<CompiledRule<32> const> rules) -> Status
 {
     auto const catch_all = catch_all_rule_for(default_action_);
-    if (rules.size() + (catch_all.has_value() ? 1U : 0U) > TCAM_MAX_RULES) {
+    if ((rules.size() + (catch_all.has_value() ? 1U : 0U)) > TCAM_MAX_RULES) {
         return failure(XdpError::too_many_filter_rules);
     }
     // The rules, the catch-all, then every slot after them cleared: the scan stops at the first vacant one.
@@ -1393,7 +1393,7 @@ auto XdpContext::open(XdpConfig const& config) -> Status
             detail::pause_for_busy_bind();
         });
     if (ret != 0) {
-        bool const refused_zero_copy = config.bind_mode == XdpBindMode::zero_copy && (-ret == EOPNOTSUPP || -ret == EINVAL);
+        bool const refused_zero_copy = (config.bind_mode == XdpBindMode::zero_copy) && ((-ret == EOPNOTSUPP) || (-ret == EINVAL));
         close();
         // Told apart from every other reason the socket would not open: a
         // driver without zero-copy is a fact about the hardware, and the
@@ -1413,7 +1413,7 @@ auto XdpContext::open(XdpConfig const& config) -> Status
     // the socket is bound; then the socket is registered with the attached
     // program, adopted or fresh: the xsk_map entry for the queue is ours to
     // fill either way.
-    if (!bpf_.adopted() && !detail::attach_precedes_bind(config.bind_mode)) {
+    if ((!bpf_.adopted()) && (!detail::attach_precedes_bind(config.bind_mode))) {
         if (auto status = put_program_on(bpf_, interface_.index, *plan, swap); !status) {
             close();
             return status;
@@ -1425,7 +1425,7 @@ auto XdpContext::open(XdpConfig const& config) -> Status
     }
     // Step 5b: Pin what we attached, so the next start can adopt it. From
     // here close() leaves the program on the interface.
-    if (!bpf_.adopted() && pinning) {
+    if ((!bpf_.adopted()) && pinning) {
         if (auto status = bpf_.pin(config.pin_path); !status) {
             close();
             return status;
@@ -1520,7 +1520,7 @@ auto probe_tx_metadata() -> Status
     detail::RingSet rings{};
     detail::UmemRegion umem;
     auto const registered = register_probe_umem(umem, rings);
-    if (registered || registered.error() == XdpError::tx_metadata_not_supported) {
+    if (registered || (registered.error() == XdpError::tx_metadata_not_supported)) {
         return registered;
     }
     // Some other refusal - EPERM for a caller without CAP_NET_RAW - as the
@@ -1608,7 +1608,7 @@ auto XdpContext::rx_start(RxTimePoint const now) -> StatusValue<std::optional<Et
     if (!valid()) {
         return failure(XdpError::not_open);  // see tx_commit()
     }
-    if (budget_.rx_drain_max > 0 && budget_.rx_cycle_count >= budget_.rx_drain_max) {
+    if ((budget_.rx_drain_max > 0) && (budget_.rx_cycle_count >= budget_.rx_drain_max)) {
         ++stats_.rx_budget_hit_count;
         return std::optional<EthernetRxSlot>{};
     }

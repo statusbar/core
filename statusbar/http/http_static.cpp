@@ -83,7 +83,7 @@ void StaticManifest::release() noexcept
 }
 
 auto StaticManifest::load(std::string const& manifest_path) -> StatusValue<StaticManifest>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     auto parsed = toml::parse_file(manifest_path);
     if (!parsed) {
         return manifest_error("cannot parse", manifest_path);
@@ -92,13 +92,14 @@ auto StaticManifest::load(std::string const& manifest_path) -> StatusValue<Stati
     std::string const base_dir = dir_end == std::string::npos ? std::string{} : manifest_path.substr(0, dir_end + 1);
 
     auto const* routes_value = parsed->get("route");
-    if (routes_value == nullptr || !routes_value->is_array()) {
+    if ((routes_value == nullptr) || (!routes_value->is_array())) {
         return manifest_error("no [[route]] entries in", manifest_path);
     }
 
     StaticManifest manifest;
     auto const& entries = *routes_value->as_array();
-    for (size_t index = 0; index < entries.size(); ++index) {
+    for (size_t index = 0; index < entries.size();
+         ++index) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         auto const& entry = entries[index];
         if (!entry.is_table()) {
             return manifest_error("route entry is not a table in", manifest_path);
@@ -115,9 +116,9 @@ auto StaticManifest::load(std::string const& manifest_path) -> StatusValue<Stati
         route.cache_control = get_string("cache");
         bool const stream = [&] {
             auto const* value = table.get("stream");
-            return value != nullptr && value->as_boolean().value_or(false);
+            return (value != nullptr) && value->as_boolean().value_or(false);
         }();
-        if (route.uri.empty() || route.uri.front() != '/' || route.file.empty() || route.content_type.empty()) {
+        if (route.uri.empty() || (route.uri.front() != '/') || route.file.empty() || route.content_type.empty()) {
             return manifest_error("route needs uri (starting with '/'), file, and type", route.uri);
         }
         std::string const path = route.file.front() == '/' ? route.file : base_dir + route.file;
@@ -127,7 +128,7 @@ auto StaticManifest::load(std::string const& manifest_path) -> StatusValue<Stati
             return manifest_error("cannot open", path);
         }
         struct stat st{};
-        if (::fstat(fd.get(), &st) < 0 || !S_ISREG(st.st_mode)) {
+        if ((::fstat(fd.get(), &st) < 0) || (!S_ISREG(st.st_mode))) {
             return manifest_error("not a regular file", path);
         }
         route.size = uint64_t(st.st_size);
@@ -135,7 +136,7 @@ auto StaticManifest::load(std::string const& manifest_path) -> StatusValue<Stati
         route.last_modified = imf_fixdate(st.st_mtime);
 
         bool mapped = false;
-        if (!stream && route.size > 0) {
+        if ((!stream) && (route.size > 0)) {
             void* const map = ::mmap(nullptr, size_t(route.size), PROT_READ, MAP_PRIVATE, fd.get(), 0);
             if (map != MAP_FAILED) {
                 route.data = std::span<uint8_t const>{static_cast<uint8_t const*>(map), size_t(route.size)};
@@ -143,7 +144,7 @@ auto StaticManifest::load(std::string const& manifest_path) -> StatusValue<Stati
                 mapped = true;
             }
         }
-        if (!mapped && route.size > 0) {
+        if ((!mapped) && (route.size > 0)) {
             route.fd = fd.get();
             manifest.kept_fds_.push_back(std::move(fd));
         }
@@ -165,7 +166,7 @@ auto StaticManifest::find(std::string_view path) const noexcept -> StaticRoute c
 {
     auto const it = std::lower_bound(
         routes_.begin(), routes_.end(), path, [](StaticRoute const& r, std::string_view p) { return std::string_view{r.uri} < p; });
-    if (it == routes_.end() || std::string_view{it->uri} != path) {
+    if ((it == routes_.end()) || (std::string_view{it->uri} != path)) {
         return nullptr;
     }
     return &*it;

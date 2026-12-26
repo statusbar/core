@@ -53,12 +53,12 @@ struct Classes
 /// Whether @p queue describes a layout that exists on the interface.
 [[nodiscard]] auto layout_is_possible(LaunchTimeQueue const& queue) noexcept -> bool
 {
-    if (queue.major == 0 || queue.tx_queues < 2 || queue.queue >= queue.tx_queues) {
+    if ((queue.major == 0) || (queue.tx_queues < 2) || (queue.queue >= queue.tx_queues)) {
         return false;
     }
     // Everything that is not the socket's timed traffic goes on the queues
     // past it - below it with rest_below - so there has to be one there.
-    return queue.rest_below ? queue.queue > 0 : queue.queue + 1 < queue.tx_queues;
+    return queue.rest_below ? queue.queue > 0 : (queue.queue + 1) < queue.tx_queues;
 }
 
 /// Whether @p queue's PTP queue, if it has one, is somewhere it can be:
@@ -74,9 +74,9 @@ struct Classes
     }
     auto const ptp = *queue.ptp_queue;
     if (queue.rest_below) {
-        return ptp < queue.queue && ptp > 0;
+        return (ptp < queue.queue) && (ptp > 0);
     }
-    return ptp > queue.queue && ptp + 1 < queue.tx_queues;
+    return (ptp > queue.queue) && ((ptp + 1) < queue.tx_queues);
 }
 
 /// Put traffic class @p tc_index over the queues [@p first, @p first + @p
@@ -145,7 +145,7 @@ auto lay_out_shared(MqprioQdisc& root, LaunchTimeQueue const& queue) noexcept ->
 
 auto launch_time_mqprio(LaunchTimeQueue const& queue) noexcept -> StatusValue<MqprioQdisc>
 {
-    if (!layout_is_possible(queue) || !ptp_queue_is_possible(queue)) {
+    if ((!layout_is_possible(queue)) || (!ptp_queue_is_possible(queue))) {
         return failure(NetError::invalid_argument);
     }
     MqprioQdisc root{};
@@ -202,7 +202,7 @@ namespace {
 /// does: the same classes, the same queues in each, the same priority map.
 [[nodiscard]] auto same_layout(MqprioQdisc const& reported, MqprioQdisc const& wanted) noexcept -> bool
 {
-    if (reported.num_tc != wanted.num_tc || reported.prio_tc_map != wanted.prio_tc_map) {
+    if ((reported.num_tc != wanted.num_tc) || (reported.prio_tc_map != wanted.prio_tc_map)) {
         return false;
     }
     auto const classes = static_cast<std::ptrdiff_t>(wanted.num_tc);
@@ -239,7 +239,7 @@ enum class RootState : std::uint8_t
     if (handle_major((*root)->handle) != wanted.major) {
         return RootState::foreign;
     }
-    bool const ours = (*root)->kind_name() == "mqprio" && (*root)->has_mqprio_params && same_layout((*root)->mqprio, wanted);
+    bool const ours = ((*root)->kind_name() == "mqprio") && (*root)->has_mqprio_params && same_layout((*root)->mqprio, wanted);
     return ours ? RootState::ours : RootState::stale;
 }
 
@@ -252,7 +252,7 @@ enum class RootState : std::uint8_t
     if (!found) {
         return forward_failure(found);
     }
-    if (!found->has_value() || (*found)->kind_name() != "etf") {
+    if ((!found->has_value()) || ((*found)->kind_name() != "etf")) {
         return std::optional<std::uint32_t>{};
     }
     return std::optional<std::uint32_t>{(*found)->handle};
@@ -310,7 +310,7 @@ enum class RootState : std::uint8_t
     if (!etf_was_there) {
         return forward_failure(etf_was_there);
     }
-    return *state == RootState::ours && *etf_was_there ? LaunchTimeQueueAction::kept : LaunchTimeQueueAction::installed;
+    return (*state == RootState::ours) && *etf_was_there ? LaunchTimeQueueAction::kept : LaunchTimeQueueAction::installed;
 }
 
 /// `off` where the root goes too: deleting it takes its etf with it.

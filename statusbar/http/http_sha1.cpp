@@ -78,7 +78,7 @@ void sha1_finish(uint32_t state[5], std::span<uint8_t const> const rest, uint64_
     // zero bytes.
     std::ranges::copy(rest, tail);
     tail[rest.size()] = 0x80;
-    size_t const tail_len = rest.size() + 1 + 8 <= 64 ? 64 : 128;
+    size_t const tail_len = (rest.size() + 1 + 8) <= 64 ? 64 : 128;
     store_bit_count(tail + tail_len - 8, message_bytes * 8);
     for (size_t at = 0; at < tail_len; at += 64) {
         sha1_block(state, tail + at);
@@ -117,7 +117,7 @@ void sha1(std::span<uint8_t const> input, std::span<uint8_t, 20> digest) noexcep
     uint32_t state[5] = {0x67452301U, 0xEFCDAB89U, 0x98BADCFEU, 0x10325476U, 0xC3D2E1F0U};
 
     size_t at = 0;
-    for (; at + 64 <= input.size(); at += 64) {
+    for (; (at + 64) <= input.size(); at += 64) {
         sha1_block(state, input.data() + at);
     }
     sha1_finish(state, input.subspan(at), input.size());
@@ -125,7 +125,7 @@ void sha1(std::span<uint8_t const> input, std::span<uint8_t, 20> digest) noexcep
 }
 
 auto base64_encode(std::span<uint8_t const> input, std::span<char> out) noexcept -> size_t
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     static constexpr char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     size_t const encoded = 4 * ((input.size() + 2) / 3);
     if (out.size() < encoded) {
@@ -133,20 +133,20 @@ auto base64_encode(std::span<uint8_t const> input, std::span<char> out) noexcept
     }
     size_t o = 0;
     size_t i = 0;
-    for (; i + 3 <= input.size(); i += 3) {
+    for (; (i + 3) <= input.size(); i += 3) {
         uint32_t const v = (uint32_t(input[i]) << 16) | (uint32_t(input[i + 1]) << 8) | uint32_t(input[i + 2]);
         out[o++] = ALPHABET[(v >> 18) & 63];
         out[o++] = ALPHABET[(v >> 12) & 63];
         out[o++] = ALPHABET[(v >> 6) & 63];
         out[o++] = ALPHABET[v & 63];
     }
-    if (i + 1 == input.size()) {
+    if ((i + 1) == input.size()) {
         uint32_t const v = uint32_t(input[i]) << 16;
         out[o++] = ALPHABET[(v >> 18) & 63];
         out[o++] = ALPHABET[(v >> 12) & 63];
         out[o++] = '=';
         out[o++] = '=';
-    } else if (i + 2 == input.size()) {
+    } else if ((i + 2) == input.size()) {
         uint32_t const v = (uint32_t(input[i]) << 16) | (uint32_t(input[i + 1]) << 8);
         out[o++] = ALPHABET[(v >> 18) & 63];
         out[o++] = ALPHABET[(v >> 12) & 63];

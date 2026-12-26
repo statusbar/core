@@ -91,7 +91,7 @@ auto read_system_clock_error() noexcept -> ClockErrorReport
     // no privilege.
     struct timex state{};
     int const result = ::adjtimex(&state);
-    bool const synchronized = result != -1 && result != TIME_ERROR && (state.status & STA_UNSYNC) == 0;
+    bool const synchronized = (result != -1) && (result != TIME_ERROR) && ((state.status & STA_UNSYNC) == 0);
     return {
         .synchronized = synchronized,
         .max_error = Nanoseconds{static_cast<int64_t>(state.maxerror) * NS_PER_MICROSECOND},
@@ -100,7 +100,7 @@ auto read_system_clock_error() noexcept -> ClockErrorReport
     struct ntptimeval state{};
     int const result = ::ntp_gettime(&state);
     return {
-        .synchronized = result != -1 && result != TIME_ERROR,
+        .synchronized = (result != -1) && (result != TIME_ERROR),
         .max_error = Nanoseconds{static_cast<int64_t>(state.maxerror) * NS_PER_MICROSECOND},
         .estimated_error = Nanoseconds{static_cast<int64_t>(state.esterror) * NS_PER_MICROSECOND}};
 #else

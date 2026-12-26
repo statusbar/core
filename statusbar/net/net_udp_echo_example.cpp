@@ -38,13 +38,13 @@ namespace {
 /// a-z → z-a, A-Z → Z-A, 0-9 → 9-0, others unchanged
 [[nodiscard]] constexpr auto mirror_char(uint8_t ch) noexcept -> uint8_t
 {
-    if (ch >= 'a' && ch <= 'z') {
+    if ((ch >= 'a') && (ch <= 'z')) {
         return static_cast<uint8_t>('z' - (ch - 'a'));
     }
-    if (ch >= 'A' && ch <= 'Z') {
+    if ((ch >= 'A') && (ch <= 'Z')) {
         return static_cast<uint8_t>('Z' - (ch - 'A'));
     }
-    if (ch >= '0' && ch <= '9') {
+    if ((ch >= '0') && (ch <= '9')) {
         return static_cast<uint8_t>('9' - (ch - '0'));
     }
     return ch;
@@ -149,7 +149,7 @@ auto print_usage(char const* program_name) -> void
 }  // namespace
 
 auto main(int argc, char** argv) -> int
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     statusbar::config::Config config;
     auto remaining = config.apply_cli_overrides(argc, argv);
 
@@ -163,7 +163,7 @@ auto main(int argc, char** argv) -> int
     auto bind_opt = config.get_string("bind");
     auto port_opt = config.get_integer("port");
 
-    if (!bind_opt || !port_opt) {
+    if ((!bind_opt) || (!port_opt)) {
         std::println(stderr, "Error: --bind and --port are required\n");
         print_usage(argv[0]);
         return 1;

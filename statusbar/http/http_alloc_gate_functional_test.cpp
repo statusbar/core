@@ -58,7 +58,7 @@ struct RawClient
     explicit RawClient(net::SocketAddress const& to)
     {
         fd = ::socket(to.family(), SOCK_STREAM, 0);
-        if (fd >= 0 && ::connect(fd, to.sockaddr(), to.length()) < 0) {
+        if ((fd >= 0) && (::connect(fd, to.sockaddr(), to.length()) < 0)) {
             ::close(fd);
             fd = -1;
         }
@@ -83,7 +83,7 @@ struct RawClient
     auto recv_into(uint8_t* out, size_t cap, size_t expect, int budget_ms) const -> size_t
     {
         size_t got = 0;
-        for (int spent = 0; spent < budget_ms && got < expect && got < cap; spent += 5) {
+        for (int spent = 0; (spent < budget_ms) && (got < expect) && (got < cap); spent += 5) {
             struct pollfd pfd{.fd = fd, .events = POLLIN, .revents = 0};
             if (::poll(&pfd, 1, 5) <= 0) {
                 continue;
@@ -177,7 +177,7 @@ auto exchange(
     client.send_bytes(request.data(), request.size());
     pump(server, 30, now0);
     auto const got = client.recv_into(response, sizeof response, expect_at_least, 300);
-    return got >= expect_at_least && std::memcmp(response, expect_prefix, strlen(expect_prefix)) == 0;
+    return (got >= expect_at_least) && (std::memcmp(response, expect_prefix, strlen(expect_prefix)) == 0);
 }
 
 auto req(std::string const& text) -> std::vector<uint8_t>

@@ -57,7 +57,7 @@ namespace detail {
 ///
 /// @tparam Shift The power of two the offset is scaled by, from 31 to 61
 template <int Shift>
-    requires(Shift >= 31 && Shift < 62)
+    requires((Shift >= 31) && (Shift < 62))
 class ScaledRate
 {
   public:
@@ -133,7 +133,7 @@ template <int Shift = 41>
 [[nodiscard]] constexpr auto rate_ppb(int64_t const ppb) noexcept -> std::optional<ScaledRate<Shift>>
 {
     constexpr int64_t BILLION = 1'000'000'000;
-    if (ppb < ScaledRate<Shift>::MIN_PPB || ppb > ScaledRate<Shift>::MAX_PPB) {
+    if ((ppb < ScaledRate<Shift>::MIN_PPB) || (ppb > ScaledRate<Shift>::MAX_PPB)) {
         return std::nullopt;
     }
     // Within the range the product is below 2^31 x 1e9, which fits, and
@@ -204,7 +204,7 @@ template <int Shift>
 
 [[nodiscard]] constexpr auto fits_short(Nanoseconds const d) noexcept -> bool
 {
-    return d >= ShortDelta::min() && d <= ShortDelta::max();
+    return (d >= ShortDelta::min()) && (d <= ShortDelta::max());
 }
 
 }  // namespace detail
@@ -216,7 +216,7 @@ template <int Shift>
 template <int Shift>
 [[nodiscard]] constexpr auto scale(Nanoseconds const d, ScaledRate<Shift> const r) noexcept -> std::optional<Nanoseconds>
 {
-    if (d < -MAX_SCALED_DELTA || d > MAX_SCALED_DELTA) {
+    if ((d < -MAX_SCALED_DELTA) || (d > MAX_SCALED_DELTA)) {
         return std::nullopt;
     }
     return d +

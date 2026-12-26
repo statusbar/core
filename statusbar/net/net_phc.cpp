@@ -25,13 +25,13 @@ namespace statusbar::net::phc {
 #if defined(__linux__)
 // The mirrors spelled in the header, against the UAPI.
 static_assert(
-    static_cast<uint32_t>(PinFunction::none) == PTP_PF_NONE &&
-    static_cast<uint32_t>(PinFunction::external_timestamp) == PTP_PF_EXTTS);
+    (static_cast<uint32_t>(PinFunction::none) == PTP_PF_NONE) &&
+    (static_cast<uint32_t>(PinFunction::external_timestamp) == PTP_PF_EXTTS));
 static_assert(
-    static_cast<uint32_t>(PinFunction::periodic_output) == PTP_PF_PEROUT &&
-    static_cast<uint32_t>(PinFunction::physical_sync) == PTP_PF_PHYSYNC);
+    (static_cast<uint32_t>(PinFunction::periodic_output) == PTP_PF_PEROUT) &&
+    (static_cast<uint32_t>(PinFunction::physical_sync) == PTP_PF_PHYSYNC));
 static_assert(
-    PEROUT_ONE_SHOT == PTP_PEROUT_ONE_SHOT && PEROUT_DUTY_CYCLE == PTP_PEROUT_DUTY_CYCLE && PEROUT_PHASE == PTP_PEROUT_PHASE);
+    (PEROUT_ONE_SHOT == PTP_PEROUT_ONE_SHOT) && (PEROUT_DUTY_CYCLE == PTP_PEROUT_DUTY_CYCLE) && (PEROUT_PHASE == PTP_PEROUT_PHASE));
 #endif
 
 namespace {
@@ -45,7 +45,7 @@ namespace {
 /// below @p period.
 [[nodiscard]] constexpr auto fits_in_period(std::optional<int64_t> const within, int64_t const period) noexcept -> bool
 {
-    return !within.has_value() || (*within >= 0 && *within < period);
+    return (!within.has_value()) || ((*within >= 0) && (*within < period));
 }
 
 }  // namespace
@@ -71,7 +71,7 @@ auto perout_flags(PeriodicOutput const& output) noexcept -> StatusValue<uint32_t
     if (output.period_ns == 0) {
         return uint32_t{0};  // off: nothing else is looked at
     }
-    if (!fits_in_period(output.phase_ns, output.period_ns) || !fits_in_period(output.on_ns, output.period_ns)) {
+    if ((!fits_in_period(output.phase_ns, output.period_ns)) || (!fits_in_period(output.on_ns, output.period_ns))) {
         return failure(invalid_argument());
     }
     return flags_asked_for(output);
@@ -121,12 +121,12 @@ auto phc_device_path(int const index) -> std::string
 }
 
 auto PhcDevice::open(std::string_view const path) -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     close();
     std::string const node{path};
     FileDescriptor fd{::open(node.c_str(), O_RDWR | O_CLOEXEC)};
     bool writable = fd.valid();
-    if (!fd.valid() && (errno == EACCES || errno == EPERM || errno == EROFS)) {
+    if ((!fd.valid()) && ((errno == EACCES) || (errno == EPERM) || (errno == EROFS))) {
         fd = FileDescriptor{::open(node.c_str(), O_RDONLY | O_CLOEXEC)};
     }
     if (!fd.valid()) {

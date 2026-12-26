@@ -78,8 +78,8 @@ struct ArpHeader
     /// Check if this is an Ethernet/IPv4 ARP packet
     [[nodiscard]] constexpr auto is_ethernet_ipv4() const noexcept -> bool
     {
-        return hardware_type.get() == ARP_HARDWARE_ETHERNET && protocol_type.get() == ARP_PROTOCOL_IPV4 && hardware_addr_len == 6 &&
-            protocol_addr_len == 4;
+        return (hardware_type.get() == ARP_HARDWARE_ETHERNET) && (protocol_type.get() == ARP_PROTOCOL_IPV4) &&
+            (hardware_addr_len == 6) && (protocol_addr_len == 4);
     }
 
     /// Initialize for an ARP request

@@ -105,7 +105,7 @@ class LocalPath
     [[nodiscard]] auto is_socket() const -> bool
     {
         struct stat st{};
-        return ::lstat(path_.c_str(), &st) == 0 && S_ISSOCK(st.st_mode);
+        return (::lstat(path_.c_str(), &st) == 0) && S_ISSOCK(st.st_mode);
     }
     [[nodiscard]] auto mode_bits() const -> unsigned
     {

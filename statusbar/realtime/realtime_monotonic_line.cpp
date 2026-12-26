@@ -84,7 +84,7 @@ static_assert(std::is_same_v<WideRateOffset, ScaledRate<WIDE_SHIFT>>);
 {
     std::optional<Nanoseconds> const fitted = line.other_ns(sample.raw);
     std::optional<Nanoseconds> const off = fitted ? checked_subtract(*fitted, sample.mono.time_since_epoch()) : std::nullopt;
-    if (!off || (*off == Nanoseconds::min())) {
+    if ((!off) || (*off == Nanoseconds::min())) {
         return std::nullopt;
     }
     return *off < Nanoseconds::zero() ? -*off : *off;

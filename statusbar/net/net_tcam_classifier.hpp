@@ -33,7 +33,7 @@ template <std::size_t N = tcam_default_window_bytes, std::size_t Capacity = tcam
 class TcamClassifier
 {
   public:
-    static_assert(N >= 32 && (N % 8 == 0), "invalid TCAM window size");
+    static_assert((N >= 32) && ((N % 8) == 0), "invalid TCAM window size");
     static_assert(Capacity > 0, "TcamClassifier capacity must be positive");
 
     static constexpr std::size_t window_bytes = N;

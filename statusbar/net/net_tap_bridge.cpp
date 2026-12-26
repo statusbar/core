@@ -18,7 +18,7 @@ void TapBridge::close() noexcept
 }
 
 auto TapBridge::open(TapBridgeConfig const& config) -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     close();
 
     // Open the TUN/TAP device
@@ -45,7 +45,7 @@ auto TapBridge::open(TapBridgeConfig const& config) -> Status
 
     // Set non-blocking mode
     int const flags = ::fcntl(tun_fd, F_GETFL, 0);
-    if (flags < 0 || ::fcntl(tun_fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+    if ((flags < 0) || (::fcntl(tun_fd, F_SETFL, flags | O_NONBLOCK) < 0)) {
         ::close(tun_fd);
         return failure(std::error_code(errno, std::system_category()));
     }
@@ -69,7 +69,7 @@ auto TapBridge::forward_to_tap(std::span<uint8_t const> frame) -> Status
     auto const n = ::write(fd_, frame.data(), frame.size());
 
     if (n < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+        if ((errno == EAGAIN) || (errno == EWOULDBLOCK) || (errno == EINTR)) {
             // Kernel TAP buffer temporarily full — not fatal
             return success();
         }

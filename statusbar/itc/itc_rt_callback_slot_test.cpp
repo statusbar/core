@@ -78,9 +78,9 @@ TEST(sync_rt_callback_slot_threaded, pair_is_always_coherent)
     bool coherent = true;
     while (!stop.load(std::memory_order_acquire)) {
         auto const cb = slot.load();
-        bool const is_a = (cb.fn == &fn_a && cb.ctx == &g_ctx_a);
-        bool const is_b = (cb.fn == &fn_b && cb.ctx == &g_ctx_b);
-        if (!is_a && !is_b) {
+        bool const is_a = ((cb.fn == &fn_a) && (cb.ctx == &g_ctx_a));
+        bool const is_b = ((cb.fn == &fn_b) && (cb.ctx == &g_ctx_b));
+        if ((!is_a) && (!is_b)) {
             coherent = false;
         }
     }

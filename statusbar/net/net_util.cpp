@@ -13,19 +13,19 @@
 namespace statusbar::net {
 
 [[nodiscard]] auto split_host_port(std::string_view s, std::string& host_out, std::string& port_out) -> bool
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (s.empty()) {
         return false;
     }
 
     if (s.front() == '[') {
         auto const close_bracket = s.find(']');
-        if (close_bracket == std::string_view::npos || close_bracket + 2 >= s.size() || s[close_bracket + 1] != ':') {
+        if ((close_bracket == std::string_view::npos) || ((close_bracket + 2) >= s.size()) || (s[close_bracket + 1] != ':')) {
             return false;
         }
         host_out = std::string{s.substr(1, close_bracket - 1)};
         port_out = std::string{s.substr(close_bracket + 2)};
-        return !host_out.empty() && !port_out.empty();
+        return (!host_out.empty()) && (!port_out.empty());
     }
 
     auto const pos = s.rfind(':');
@@ -34,7 +34,7 @@ namespace statusbar::net {
     }
     host_out = std::string{s.substr(0, pos)};
     port_out = std::string{s.substr(pos + 1)};
-    return !host_out.empty() && !port_out.empty();
+    return (!host_out.empty()) && (!port_out.empty());
 }
 
 [[nodiscard]] auto address_to_host_port(SocketAddress const& addr, std::string& host_out, uint16_t& port_out) -> bool
@@ -57,7 +57,7 @@ namespace statusbar::net {
 
 [[nodiscard]] auto parse_hex_into(std::string_view s, std::span<uint8_t> out) -> bool
 {
-    if (s.size() != out.size() * 2) {
+    if (s.size() != (out.size() * 2)) {
         return false;
     }
     for (size_t i = 0; i < out.size(); ++i) {
@@ -65,7 +65,7 @@ namespace statusbar::net {
         // on that to keep the same "false on malformed input" contract.
         uint8_t const hi = ieee::parse_hex_digit(s[i * 2]);
         uint8_t const lo = ieee::parse_hex_digit(s[(i * 2) + 1]);
-        if (hi == 255 || lo == 255) {
+        if ((hi == 255) || (lo == 255)) {
             return false;
         }
         out[i] = static_cast<uint8_t>((hi << 4) | lo);

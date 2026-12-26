@@ -155,7 +155,7 @@ class Parser
 
     void skip_whitespace()
     {
-        while (!at_end() && (peek() == ' ' || peek() == '\t')) {
+        while ((!at_end()) && ((peek() == ' ') || (peek() == '\t'))) {
             advance();
         }
     }
@@ -166,13 +166,13 @@ class Parser
 
     [[nodiscard]] static auto is_bare_key_char(char c) noexcept -> bool
     {
-        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-';
+        return (std::isalnum(static_cast<unsigned char>(c)) != 0) || (c == '_') || (c == '-');
     }
 
     /// Check if a character can start a key (alphabetic, underscore, or quoted string opener)
     [[nodiscard]] static auto is_key_start_char(char c) noexcept -> bool
     {
-        return std::isalpha(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '"' || c == '\'';
+        return (std::isalpha(static_cast<unsigned char>(c)) != 0) || (c == '_') || (c == '"') || (c == '\'');
     }
 
     /// Maximum array / inline-table nesting depth. The recursive descent in

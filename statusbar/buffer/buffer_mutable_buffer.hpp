@@ -120,15 +120,15 @@ class MutableBuffer
     ///                 and be no longer than the total buffer).
     ///
     constexpr auto set_span(std::span<uint8_t const> const new_span) noexcept -> void
-    {
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         // Hoisted into locals: STATUSBAR_ASSERT may expand to [[assume]],
         // which ignores expressions with potential side effects.
         auto const* const new_data = new_span.data();
         auto const* const total_data = mutable_total_span_.data();
         auto const new_size = new_span.size();
         auto const total_size = mutable_total_span_.size();
-        STATUSBAR_ASSERT(new_data == total_data && "set_span: span must start at the buffer start");
-        STATUSBAR_ASSERT(new_size <= total_size && "set_span: span longer than the buffer");
+        STATUSBAR_ASSERT((new_data == total_data) && "set_span: span must start at the buffer start");
+        STATUSBAR_ASSERT((new_size <= total_size) && "set_span: span longer than the buffer");
         immutable_span_ = new_span;
     }
 
@@ -218,7 +218,7 @@ class MutableBuffer
     [[nodiscard]] auto advance_unchecked(size_t const count) noexcept -> size_t
     {
         auto const space = available_space();
-        STATUSBAR_ASSERT(count <= space && "advance_unchecked: insufficient space");
+        STATUSBAR_ASSERT((count <= space) && "advance_unchecked: insufficient space");
         auto const required_length = count;
         set_span(total_buffer_span().subspan(0, get_span().size() + required_length));
         return count;
@@ -246,10 +246,10 @@ class MutableBuffer
     /// \precondition src.size() <= available_space()
     /// \param src The span of bytes to append.
     auto append_unchecked(std::span<uint8_t const> const src) noexcept -> void
-    {
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         auto const src_size = src.size();
         auto const space = available_space();
-        STATUSBAR_ASSERT(src_size <= space && "append_unchecked: insufficient space");
+        STATUSBAR_ASSERT((src_size <= space) && "append_unchecked: insufficient space");
         auto const required_length = src_size;
         auto const destination_span = span_of_available_space(required_length);
         span_copy(destination_span, src);
@@ -272,7 +272,7 @@ class MutableBuffer
         if (offset > get_span().size()) {
             return failure(BufferError::invalid_offset);
         }
-        if (required_length > get_span().size() - offset) {
+        if (required_length > (get_span().size() - offset)) {
             return failure(BufferError::insufficient_space);
         }
         return success();
@@ -307,7 +307,7 @@ class MutableBuffer
         auto const required_length = src.size();
         auto const span_size = get_span().size();
         STATUSBAR_ASSERT(
-            required_length <= span_size && offset <= span_size - required_length &&
+            (required_length <= span_size) && (offset <= (span_size - required_length)) &&
             "store_unchecked: offset + length exceeds buffer size");
         auto const destination_span = mutable_total_span_.subspan(offset, required_length);
         span_copy(destination_span, src);

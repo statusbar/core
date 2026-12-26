@@ -198,7 +198,7 @@ TEST(rawnet_talker, a_filtered_socket_receives_only_in_set_subtypes)
         if (*received < 1) {
             continue;
         }
-        if (payload[0] == SUBTYPE_AAF || payload[0] == SUBTYPE_CRF) {
+        if ((payload[0] == SUBTYPE_AAF) || (payload[0] == SUBTYPE_CRF)) {
             ++in_set;
         } else {
             ++out_of_set;

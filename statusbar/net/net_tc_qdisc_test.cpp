@@ -816,7 +816,7 @@ auto make_error_reply(int errno_value, bool capped, std::string_view text) -> st
 
     if (!capped) {
         // The rest of the original request, which the TLVs come after.
-        for (std::size_t i = 0; i < ORIGINAL_REQUEST_LENGTH - NLMSGHDR_SIZE; ++i) {
+        for (std::size_t i = 0; i < (ORIGINAL_REQUEST_LENGTH - NLMSGHDR_SIZE); ++i) {
             body.push_back(0xAB);  // recognisable filler, not valid attributes
         }
     }

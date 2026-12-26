@@ -86,7 +86,7 @@ auto run_split(HttpParser& parser, std::string const& input) -> Outcome
 {
     parser.reset();
     auto state = ParseState::need_more;
-    for (size_t n = 1; n <= input.size() && state == ParseState::need_more; ++n) {
+    for (size_t n = 1; (n <= input.size()) && (state == ParseState::need_more); ++n) {
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
         state = parser.parse({reinterpret_cast<uint8_t const*>(input.data()), n});
     }
@@ -98,7 +98,7 @@ void check_invariants(HttpParser& parser, Outcome const& outcome, std::string co
     if (outcome.state == ParseState::failed) {
         bool known = false;
         for (auto const s : ALLOWED_STATUSES) {
-            known = known || s == outcome.status;
+            known = known || (s == outcome.status);
         }
         EXPECT_TRUE(known);
     } else if (outcome.state == ParseState::complete) {
@@ -124,7 +124,7 @@ TEST(http_parser_fuzz, mutated_corpus_holds_invariants)
         // 1-4 mutations: flip, insert, delete, duplicate a slice, or
         // truncate.
         auto const mutations = 1 + rng.below(4);
-        for (uint64_t m = 0; m < mutations && !input.empty(); ++m) {
+        for (uint64_t m = 0; (m < mutations) && (!input.empty()); ++m) {
             switch (rng.below(5)) {
                 case 0:
                     input[rng.below(input.size())] = char(rng.next());

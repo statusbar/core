@@ -227,7 +227,7 @@ TEST(http_handler, a_header_value_and_a_body_with_no_bytes_and_no_address_are_se
     EXPECT_TRUE(handler.header_added && handler.sent);
     EXPECT_TRUE(status_line(response) == "HTTP/1.1 200 OK");
     EXPECT_TRUE(response.find("X-Empty: \r\n") != std::string::npos);
-    EXPECT_TRUE(header_value(response, "Content-Length") == "0" && body_of(response).empty());
+    EXPECT_TRUE((header_value(response, "Content-Length") == "0") && body_of(response).empty());
 }
 
 TEST(http_handler, streaming_accepts_beyond_max_body)

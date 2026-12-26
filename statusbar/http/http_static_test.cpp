@@ -193,7 +193,7 @@ void stream_big(std::string_view uri, Site const& site)
     // amount twice running: the body must survive the backpressure and
     // arrive byte-exact.
     std::string response;
-    for (int i = 0; i < 20000 && !c.at_eof(); ++i) {
+    for (int i = 0; (i < 20000) && (!c.at_eof()); ++i) {
         c.accept_only(size_t{1500} + (size_t(i % 7) * 1777));
         web.pump(1, i + 1);
         response += c.received();

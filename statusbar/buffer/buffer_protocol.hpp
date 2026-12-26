@@ -79,7 +79,7 @@ template <PlainType T>
 {
     auto constexpr required_len = sizeof(*result);
     auto const buf_size = buf.size();
-    STATUSBAR_ASSERT(buf_size >= required_len && "load_unchecked: insufficient buffer size");
+    STATUSBAR_ASSERT((buf_size >= required_len) && "load_unchecked: insufficient buffer size");
     span_load(*result, buf);
     return required_len;
 }
@@ -121,7 +121,7 @@ template <PlainType T, size_t N>
 {
     auto constexpr required_len = sizeof(T) * N;
     auto const buf_size = buf.size();
-    STATUSBAR_ASSERT(buf_size >= required_len && "load_unchecked: insufficient buffer size for array");
+    STATUSBAR_ASSERT((buf_size >= required_len) && "load_unchecked: insufficient buffer size for array");
     // A std::array of plain elements is itself a plain object whose bytes are
     // exactly its elements, so the whole array is one span_load. (N == 0 is
     // the one exception: sizeof(std::array<T, 0>) is 1, not 0.)
@@ -189,7 +189,7 @@ template <traits::PlainSizedContiguous ContainerT>
     auto const count = result->size();
     auto const required_len = sizeof(typename ContainerT::value_type) * count;
     auto const buf_size = buf.size();
-    STATUSBAR_ASSERT(buf_size >= required_len && "load_unchecked: insufficient buffer size for container");
+    STATUSBAR_ASSERT((buf_size >= required_len) && "load_unchecked: insufficient buffer size for container");
     // The elements are contiguous plain objects, so the whole range is one
     // byte copy into the container's storage.
     if (count > 0) {
@@ -272,7 +272,7 @@ template <PlainType T>
 {
     auto constexpr required_len = sizeof(value);
     auto const buf_size = buf.size();
-    STATUSBAR_ASSERT(buf_size >= required_len && "store_unchecked: insufficient buffer size");
+    STATUSBAR_ASSERT((buf_size >= required_len) && "store_unchecked: insufficient buffer size");
     span_store(buf, value);
     return required_len;
 }
@@ -311,7 +311,7 @@ template <PlainType T>
     -> std::span<uint8_t const>
 {
     // Check for integer overflow before comparing
-    if (required_len > buf.size() || offset > buf.size() - required_len) {
+    if ((required_len > buf.size()) || (offset > (buf.size() - required_len))) {
         return std::span<uint8_t const>{};
     }
     return buf.subspan(offset, required_len);
@@ -477,7 +477,7 @@ template <SerializableWireFixedStruct T>
 [[nodiscard]] auto load_unchecked(std::span<uint8_t const> const buf, T* const item) noexcept -> size_t
 {
     auto const buf_size = buf.size();
-    STATUSBAR_ASSERT(buf_size >= T::LENGTH && "load_unchecked: insufficient buffer size for wire struct");
+    STATUSBAR_ASSERT((buf_size >= T::LENGTH) && "load_unchecked: insufficient buffer size for wire struct");
     span_load(*item, buf);
     return T::LENGTH;
 }
@@ -495,7 +495,7 @@ template <SerializableWireFixedStruct T>
 [[nodiscard]] auto store_unchecked(std::span<uint8_t> const buf, T const& item) noexcept -> size_t
 {
     auto const buf_size = buf.size();
-    STATUSBAR_ASSERT(buf_size >= T::LENGTH && "store_unchecked: insufficient buffer size for wire struct");
+    STATUSBAR_ASSERT((buf_size >= T::LENGTH) && "store_unchecked: insufficient buffer size for wire struct");
     span_store(buf, item);
     return T::LENGTH;
 }

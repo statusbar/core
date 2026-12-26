@@ -40,7 +40,7 @@ auto a_real_interface() -> std::string
     std::string found;
     while (dirent const* entry = ::readdir(dir)) {
         std::string_view const name{entry->d_name};
-        if (name != "." && name != ".." && name != "lo") {
+        if ((name != ".") && (name != "..") && (name != "lo")) {
             found = name;
             break;
         }
@@ -201,7 +201,7 @@ TEST(interface_info, every_interface_the_host_has_answers_index_mtu_and_queues)
     int checked = 0;
     while (dirent const* entry = ::readdir(dir)) {
         std::string_view const name{entry->d_name};
-        if (name == "." || name == "..") {
+        if ((name == ".") || (name == "..")) {
             continue;
         }
         EXPECT_TRUE(interface_index(name).has_value());
@@ -249,10 +249,10 @@ auto an_interface_with_rings() -> std::string
     std::string found;
     while (dirent const* entry = ::readdir(dir)) {
         std::string const name{entry->d_name};
-        if (name == "." || name == "..") {
+        if ((name == ".") || (name == "..")) {
             continue;
         }
-        if (auto const rings = ring_params(name); rings && rings->rx > 0) {
+        if (auto const rings = ring_params(name); rings && (rings->rx > 0)) {
             found = name;
             break;
         }
@@ -270,7 +270,7 @@ TEST(interface_info, every_interface_answers_about_its_rings_or_refuses_cleanly)
     }
     while (dirent const* entry = ::readdir(dir)) {
         std::string const name{entry->d_name};
-        if (name == "." || name == "..") {
+        if ((name == ".") || (name == "..")) {
             continue;
         }
         auto const rings = ring_params(name);

@@ -243,7 +243,7 @@ class TcpConnectionPool
     /// Take a bound, listening descriptor and put it on the multiplexer.
     /// False, with the descriptor closed, if the multiplexer refuses it.
     [[nodiscard]] auto register_listener(int fd) -> bool;
-    [[nodiscard]] auto slot_ok(size_t slot) const noexcept -> bool { return slot < slots_.size() && slots_[slot].in_use; }
+    [[nodiscard]] auto slot_ok(size_t slot) const noexcept -> bool { return (slot < slots_.size()) && slots_[slot].in_use; }
 
     TcpConnectionHandler& handler_;
     TcpServerOptions options_;

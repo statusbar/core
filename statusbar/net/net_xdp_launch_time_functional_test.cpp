@@ -36,7 +36,7 @@ TEST(xdp_launch_time, a_metadata_length_the_kernel_cannot_take_is_refused_at_reg
     detail::RingSet rings{};
     detail::UmemRegion umem;
     auto const registered = umem.allocate(2, 2048, 16, 8, 8, rings, 12);
-    if (!registered && umem.create_errno() == EPERM) {
+    if ((!registered) && (umem.create_errno() == EPERM)) {
         SKIP("registering a UMEM needs CAP_NET_RAW");
     }
     EXPECT_FALSE(registered.has_value());

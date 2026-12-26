@@ -32,7 +32,7 @@ struct TestMatcher
 
     [[nodiscard]] auto is_literal() const -> bool { return kind == Kind::literal; }
     [[nodiscard]] auto literal_key() const -> std::uint64_t { return key; }
-    [[nodiscard]] auto matches(std::uint64_t k) const -> bool { return kind == Kind::any || (k % 2) == 1; }
+    [[nodiscard]] auto matches(std::uint64_t k) const -> bool { return (kind == Kind::any) || ((k % 2) == 1); }
 };
 
 auto keys(std::initializer_list<std::uint64_t> ks) -> std::vector<std::uint64_t>

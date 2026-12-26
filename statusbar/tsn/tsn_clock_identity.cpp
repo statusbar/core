@@ -28,7 +28,7 @@ auto from_string(std::string_view str, ClockIdentity* /*tag*/) -> std::optional<
 
     // Expected format with separators: "aa:bb:cc:dd:ee:ff:gg:hh" (23 chars)
     // Or without separators: "aabbccddeeffgghh" (16 chars)
-    if (str.size() != 23 && str.size() != 16) {
+    if ((str.size() != 23) && (str.size() != 16)) {
         return std::nullopt;
     }
 
@@ -39,7 +39,7 @@ auto from_string(std::string_view str, ClockIdentity* /*tag*/) -> std::optional<
         for (std::size_t i = 0; i < 8; ++i) {
             auto const hi = ieee::parse_hex_digit(str[(i * 2)]);
             auto const lo = ieee::parse_hex_digit(str[(i * 2) + 1]);
-            if (hi == 255 || lo == 255) {
+            if ((hi == 255) || (lo == 255)) {
                 return std::nullopt;
             }
             bytes[i] = static_cast<std::uint8_t>((hi << 4) | lo);
@@ -47,19 +47,19 @@ auto from_string(std::string_view str, ClockIdentity* /*tag*/) -> std::optional<
     } else {
         // With separators (: or -)
         char const sep = str[2];
-        if (sep != ':' && sep != '-') {
+        if ((sep != ':') && (sep != '-')) {
             return std::nullopt;
         }
 
         for (std::size_t i = 0; i < 8; ++i) {
             std::size_t const pos = i * 3;
-            if (i > 0 && str[pos - 1] != sep) {
+            if ((i > 0) && (str[pos - 1] != sep)) {
                 return std::nullopt;
             }
 
             auto const hi = ieee::parse_hex_digit(str[pos]);
             auto const lo = ieee::parse_hex_digit(str[pos + 1]);
-            if (hi == 255 || lo == 255) {
+            if ((hi == 255) || (lo == 255)) {
                 return std::nullopt;
             }
             bytes[i] = static_cast<std::uint8_t>((hi << 4) | lo);

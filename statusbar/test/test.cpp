@@ -92,7 +92,7 @@ auto TestRegister::run(std::vector<TestInfo> const& infos) -> bool
 }
 
 auto TestRegister::run_section(char const* section) -> int
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     bool r = true;
     g_test_count = 0;
     g_test_failed = 0;
@@ -100,7 +100,7 @@ auto TestRegister::run_section(char const* section) -> int
     g_test_skipped = 0;
     std::println("Running Section {} tests...\n", section != nullptr ? section : "ALL");
     for (auto const info : tests) {
-        if (nullptr == section || section_matches(info.section, section)) {
+        if ((nullptr == section) || section_matches(info.section, section)) {
             bool result = run(info);
             r &= result;
         }

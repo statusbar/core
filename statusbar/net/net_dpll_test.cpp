@@ -191,7 +191,7 @@ TEST(dpll, the_family_reply_names_the_id_and_the_monitor_group)
 {
     auto const family = parse_family(FAMILY_REPLY);
     EXPECT_TRUE(family.has_value());
-    EXPECT_TRUE((family && *family == Family{.id = DPLL_ID, .monitor_group = 5}));
+    EXPECT_TRUE((family && (*family == Family{.id = DPLL_ID, .monitor_group = 5})));
 }
 
 TEST(dpll, a_family_without_a_monitor_group_reads_as_group_zero)
@@ -204,7 +204,7 @@ TEST(dpll, a_family_without_a_monitor_group_reads_as_group_zero)
     without[0] = 0x30;
     auto const family = parse_family(without);
     EXPECT_TRUE(family.has_value());
-    EXPECT_TRUE((family && *family == Family{.id = DPLL_ID, .monitor_group = 0}));
+    EXPECT_TRUE((family && (*family == Family{.id = DPLL_ID, .monitor_group = 0})));
 }
 
 TEST(dpll, every_device_attribute_is_read_and_the_rest_ignored)
@@ -320,7 +320,7 @@ TEST(dpll_pin, every_pin_attribute_is_read_nests_included)
     EXPECT_TRUE(got->pin.supports_frequency(FREQUENCY_1_HZ));
     EXPECT_TRUE(got->pin.supports_frequency(FREQUENCY_10_MHZ));
     EXPECT_FALSE(got->pin.supports_frequency(FREQUENCY_10_KHZ));
-    EXPECT_TRUE(got->pin.on_device(1) != nullptr && got->pin.on_device(1)->state == PinState::connected);
+    EXPECT_TRUE((got->pin.on_device(1) != nullptr) && (got->pin.on_device(1)->state == PinState::connected));
     EXPECT_TRUE(got->pin.on_device(7) == nullptr);
     EXPECT_TRUE(got->pin.on_pins.empty());
     EXPECT_FALSE(got->pin.fractional_frequency_offset_ppm.has_value());  // the device's, not the pin's
@@ -376,7 +376,7 @@ TEST(dpll_pin, a_pin_dump_sent_again_forgets_the_pins_of_the_attempt_before)
     dump.restart();
     EXPECT_TRUE(dump.take(PIN_REPLY, DPLL_ID, DPLL_ID).has_value());
     EXPECT_EQ(dump.pins.size(), size_t{1});
-    EXPECT_TRUE(dump.pins.size() == 1 && dump.pins[0].board_label == "SMA1");
+    EXPECT_TRUE((dump.pins.size() == 1) && (dump.pins[0].board_label == "SMA1"));
 }
 
 TEST(dpll_pin, the_pin_requests_as_the_kernel_reads_them)
@@ -591,11 +591,11 @@ TEST(dpll_client, a_closed_client_answers_nothing)
     EXPECT_FALSE(client.is_open());
     EXPECT_EQ(client.family().id, uint16_t{0});
     auto const refused = client.devices();
-    EXPECT_TRUE(!refused && refused.error() == std::errc::bad_file_descriptor);
+    EXPECT_TRUE((!refused) && (refused.error() == std::errc::bad_file_descriptor));
     auto const pins = client.pins();
-    EXPECT_TRUE(!pins && pins.error() == std::errc::bad_file_descriptor);
+    EXPECT_TRUE((!pins) && (pins.error() == std::errc::bad_file_descriptor));
     auto const set = client.set_state(4, 1, PinState::connected);
-    EXPECT_TRUE(!set && set.error() == std::errc::bad_file_descriptor);
+    EXPECT_TRUE((!set) && (set.error() == std::errc::bad_file_descriptor));
 }
 
 #endif  // __linux__

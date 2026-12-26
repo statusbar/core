@@ -51,7 +51,7 @@ TEST(statusbar_secure_random, small_lengths_work)
     for (size_t n : {1U, 7U, 15U, 16U, 17U, 31U, 32U, 33U, 257U}) {
         std::vector<uint8_t> buf(n, 0);
         bool any_nonzero = false;
-        for (int draw = 0; draw < 8 && !any_nonzero; ++draw) {
+        for (int draw = 0; (draw < 8) && (!any_nonzero); ++draw) {
             secure_random_bytes(buf);
             for (auto v : buf) {
                 if (v != 0) {

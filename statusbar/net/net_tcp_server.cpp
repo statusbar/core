@@ -42,11 +42,11 @@ void set_accepted_options(int fd, TcpServerOptions const& options, int family)
     // there is no Nagle to disable and no IP header to mark, so they are
     // skipped rather than attempted and ignored.
     bool const is_local = family == AF_UNIX;
-    if (options.nodelay && !is_local) {
+    if (options.nodelay && (!is_local)) {
         int const one = 1;
         (void)::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
     }
-    if (options.dscp >= 0 && !is_local) {
+    if ((options.dscp >= 0) && (!is_local)) {
         // The mark is a request to the network. A connection the kernel would not mark still
         // carries its data, and there is nobody to tell of one connection among many.
         (void)set_dscp(fd, family, uint8_t(options.dscp));
@@ -70,11 +70,11 @@ constexpr short PEER_SHUT_DOWN = POLLHUP;
 {
     pollfd peer{.fd = fd, .events = PEER_SHUT_DOWN, .revents = 0};
     int const ready = ::poll(&peer, 1, 0);
-    if (ready >= 0 && (ready == 0 || (peer.revents & PEER_SHUT_DOWN) == 0)) {
+    if ((ready >= 0) && ((ready == 0) || ((peer.revents & PEER_SHUT_DOWN) == 0))) {
         return false;
     }
     int queued = 0;
-    return ::ioctl(fd, FIONREAD, &queued) < 0 || queued == 0;
+    return (::ioctl(fd, FIONREAD, &queued) < 0) || (queued == 0);
 }
 
 /// One message of SOCK_SEQPACKET @p fd into @p out: recvmsg()'s result, and
@@ -85,7 +85,7 @@ constexpr short PEER_SHUT_DOWN = POLLHUP;
     iovec io{.iov_base = out.data(), .iov_len = out.size()};
     msghdr message{.msg_iov = &io, .msg_iovlen = 1};
     ssize_t const n = ::recvmsg(fd, &message, 0);
-    truncated = n >= 0 && (message.msg_flags & MSG_TRUNC) != 0;
+    truncated = (n >= 0) && ((message.msg_flags & MSG_TRUNC) != 0);
     return n;
 }
 
@@ -98,7 +98,7 @@ constexpr size_t MAX_EMPTY_MESSAGES = 64;
 {
     for (size_t empty = 0; empty < MAX_EMPTY_MESSAGES; ++empty) {
         ssize_t const n = receive_one(fd, out, truncated);
-        if (n != 0 || truncated || seqpacket_eof(fd)) {
+        if ((n != 0) || truncated || seqpacket_eof(fd)) {
             return n;
         }
     }
@@ -118,7 +118,7 @@ void unlink_if_ours(std::string const& path, uint64_t dev, uint64_t ino)
     if (::lstat(path.c_str(), &st) < 0) {
         return;  // already gone
     }
-    if (static_cast<uint64_t>(st.st_dev) != dev || static_cast<uint64_t>(st.st_ino) != ino) {
+    if ((static_cast<uint64_t>(st.st_dev) != dev) || (static_cast<uint64_t>(st.st_ino) != ino)) {
         return;  // not ours any more
     }
     (void)::unlink(path.c_str());
@@ -138,10 +138,10 @@ auto fd_is_the_file_at(int fd, std::string const& path) -> bool
 {
     struct stat held{};
     struct stat at_path{};
-    if (::fstat(fd, &held) < 0 || ::lstat(path.c_str(), &at_path) < 0) {
+    if ((::fstat(fd, &held) < 0) || (::lstat(path.c_str(), &at_path) < 0)) {
         return false;
     }
-    return held.st_dev == at_path.st_dev && held.st_ino == at_path.st_ino;
+    return (held.st_dev == at_path.st_dev) && (held.st_ino == at_path.st_ino);
 }
 
 /// How one attempt at the lock ended.
@@ -256,7 +256,7 @@ auto probe_socket_path(SocketAddress const& addr, int const sock_type) -> PathVe
     // which is just as good. Everything else -- EAGAIN from a full backlog,
     // EPROTOTYPE from a live socket of the other type, a permission error --
     // is a reason to leave the path alone.
-    return (err == ECONNREFUSED || err == ENOENT) ? PathVerdict::stale : PathVerdict::occupied;
+    return ((err == ECONNREFUSED) || (err == ENOENT)) ? PathVerdict::stale : PathVerdict::occupied;
 }
 
 auto inspect_socket_path(std::string const& path, int sock_type) -> PathVerdict
@@ -309,7 +309,7 @@ auto clear_socket_path(std::string const& path, int sock_type) -> Status
 auto record_socket_file(LocalListener listener, std::string const& path) -> StatusValue<LocalListener>
 {
     struct stat bound{};
-    if (::lstat(path.c_str(), &bound) < 0 || S_ISSOCK(bound.st_mode) == 0) {
+    if ((::lstat(path.c_str(), &bound) < 0) || (S_ISSOCK(bound.st_mode) == 0)) {
         (void)::unlink(path.c_str());
         return failure(NetError::bind_failed);
     }
@@ -389,7 +389,7 @@ auto bind_socket_file(StagedSocket const& staged, int sock_type) -> StatusValue<
 /// directory, where nobody can swap a symlink in under the chmod.
 auto apply_mode(LocalListener listener, TcpServerOptions const& options) -> StatusValue<LocalListener>
 {
-    if (options.unix_mode >= 0 && ::chmod(listener.file.path.c_str(), static_cast<mode_t>(options.unix_mode)) < 0) {
+    if ((options.unix_mode >= 0) && (::chmod(listener.file.path.c_str(), static_cast<mode_t>(options.unix_mode)) < 0)) {
         return failure(NetError::socket_option_failed);
     }
     return listener;
@@ -405,8 +405,8 @@ auto move_into_place(LocalListener listener, std::string const& path) -> StatusV
         return failure(NetError::bind_failed);
     }
     struct stat at_path{};
-    if (::lstat(path.c_str(), &at_path) < 0 || static_cast<uint64_t>(at_path.st_dev) != listener.file.dev ||
-        static_cast<uint64_t>(at_path.st_ino) != listener.file.ino) {
+    if ((::lstat(path.c_str(), &at_path) < 0) || (static_cast<uint64_t>(at_path.st_dev) != listener.file.dev) ||
+        (static_cast<uint64_t>(at_path.st_ino) != listener.file.ino)) {
         unlink_if_ours(path, listener.file.dev, listener.file.ino);
         return failure(NetError::bind_failed);
     }
@@ -498,7 +498,7 @@ auto usable_mode(int mode) -> bool
 auto create_local_listener(SocketAddress const& addr, TcpServerOptions const& options) -> StatusValue<LocalListener>
 {
     std::string const path{addr.path()};
-    if (path.empty() || !usable_mode(options.unix_mode)) {
+    if (path.empty() || (!usable_mode(options.unix_mode))) {
         // An unnamed or abstract address has no file to own or protect; a
         // value that is not a mode has nothing to be applied to.
         return failure(path.empty() ? NetError::invalid_address : NetError::invalid_argument);
@@ -546,7 +546,7 @@ void TcpConnectionPool::open_local_listener(SocketAddress const& bind_addr)
     if (!local) {
         return;
     }
-    if (!mux_.valid() || !register_listener(local->fd.release())) {
+    if ((!mux_.valid()) || (!register_listener(local->fd.release()))) {
         abandon_local_listener(*local);
         return;
     }
@@ -556,7 +556,7 @@ void TcpConnectionPool::open_local_listener(SocketAddress const& bind_addr)
 void TcpConnectionPool::open_tcp_listener(SocketAddress const& bind_addr)
 {
     auto listener = create_tcp_listener(bind_addr, options_.backlog, options_.dscp);
-    if (!listener || !mux_.valid()) {
+    if ((!listener) || (!mux_.valid())) {
         return;
     }
     (void)register_listener(listener->release());
@@ -612,7 +612,7 @@ auto TcpConnectionPool::read(size_t slot, std::span<uint8_t> out) -> StatusValue
         return failure(NetError::invalid_handle);
     }
     auto& s = slots_[slot];
-    return options_.unix_seqpacket && !unix_.path.empty() ? read_message(s, out) : read_stream(s, out);
+    return options_.unix_seqpacket && (!unix_.path.empty()) ? read_message(s, out) : read_stream(s, out);
 }
 
 auto TcpConnectionPool::read_stream(Slot& s, std::span<uint8_t> const out) -> StatusValue<size_t>
@@ -681,7 +681,7 @@ void TcpConnectionPool::finish_write(size_t slot, bool unsent)
 
 void TcpConnectionPool::set_read_interest(size_t slot, bool want_read)
 {
-    if (!slot_ok(slot) || slots_[slot].want_read == want_read) {
+    if ((!slot_ok(slot)) || (slots_[slot].want_read == want_read)) {
         return;
     }
     slots_[slot].want_read = want_read;
@@ -777,7 +777,7 @@ void TcpConnectionPool::tick(int64_t now_ns)
         return;
     }
     for (size_t slot = 0; slot < slots_.size(); ++slot) {
-        if (slots_[slot].in_use && (now_ns - slots_[slot].last_activity_ns) > options_.idle_timeout_ns) {
+        if (slots_[slot].in_use && ((now_ns - slots_[slot].last_activity_ns) > options_.idle_timeout_ns)) {
             close_slot(slot, now_ns);
         }
     }

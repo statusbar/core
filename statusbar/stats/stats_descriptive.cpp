@@ -19,7 +19,7 @@ auto percentile(std::span<double const> sorted, double p) -> double
 }
 
 auto analyze(std::vector<double> measurements) -> DescriptiveStats
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (measurements.empty()) {
         return DescriptiveStats{};
     }
@@ -51,7 +51,7 @@ auto analyze(std::vector<double> measurements) -> DescriptiveStats
 
     // Median (50th percentile)
     size_t const mid = measurements.size() / 2;
-    if (measurements.size() % 2 == 0) {
+    if ((measurements.size() % 2) == 0) {
         stats.median = (measurements[mid - 1] + measurements[mid]) / 2.0;
     } else {
         stats.median = measurements[mid];

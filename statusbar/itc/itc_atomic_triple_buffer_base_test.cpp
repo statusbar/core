@@ -16,10 +16,10 @@ namespace {
 
 [[nodiscard]] auto three_distinct(uint8_t a, uint8_t b, uint8_t c) -> bool
 {
-    if (a > 2 || b > 2 || c > 2) {
+    if ((a > 2) || (b > 2) || (c > 2)) {
         return false;
     }
-    return a != b && a != c && b != c;
+    return (a != b) && (a != c) && (b != c);
 }
 
 /// Stops a test's producer thread and joins it as the test ends, whether at its last line or at a

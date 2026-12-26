@@ -164,7 +164,7 @@ enum class Type : uint32_t
 /// Whether a lock status is one a clock can be relied on in.
 [[nodiscard]] constexpr auto is_locked(LockStatus const status) noexcept -> bool
 {
-    return status == LockStatus::locked || status == LockStatus::locked_holdover_acquired;
+    return (status == LockStatus::locked) || (status == LockStatus::locked_holdover_acquired);
 }
 
 [[nodiscard]] auto lock_status_name(LockStatus status) noexcept -> std::string_view;
@@ -210,7 +210,7 @@ struct FrequencyRange
     uint64_t min{0};
     uint64_t max{0};
 
-    [[nodiscard]] constexpr auto contains(uint64_t const hz) const noexcept -> bool { return min <= hz && hz <= max; }
+    [[nodiscard]] constexpr auto contains(uint64_t const hz) const noexcept -> bool { return (min <= hz) && (hz <= max); }
     [[nodiscard]] constexpr auto operator==(FrequencyRange const&) const noexcept -> bool = default;
 };
 

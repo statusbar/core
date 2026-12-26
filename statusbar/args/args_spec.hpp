@@ -272,7 +272,7 @@ auto parse_default(std::string const& str) -> T
     if constexpr (std::is_same_v<T, std::string_view> || std::is_same_v<T, std::string>) {
         return str;
     } else if constexpr (std::is_same_v<T, bool>) {
-        return str == "true" || str == "1";
+        return (str == "true") || (str == "1");
     } else if constexpr (std::is_floating_point_v<T>) {
         return str.empty() ? T{0} : static_cast<T>(std::stod(str));
     } else if constexpr (std::is_integral_v<T>) {
@@ -562,10 +562,12 @@ class ArgumentSpecs
 
         auto& spec = specs_.back();
         spec.is_list = true;
-        spec.apply_binding = [setter = std::forward<Func>(setter), name_str = std::string{name}](toml::Table const& root) -> void {
+        spec.apply_binding =
+            [setter = std::forward<Func>(setter), name_str = std::string{name}](
+                toml::Table const& root) -> void {  // NOLINT(statusbar-block-statements) a long block that waits for a split
             // If the value is already an array (from TOML file), just use get_list directly
             auto const* v = root.get_path(name_str);
-            if (v != nullptr && v->as_array() != nullptr) {
+            if ((v != nullptr) && (v->as_array() != nullptr)) {
                 setter(toml::get_list<T>(root, name_str));
                 return;
             }
@@ -677,7 +679,7 @@ class ArgumentSpecs
     template <typename OutputIt>
     auto format_help_to(OutputIt out, std::string_view prefix = "  ") const -> OutputIt
     {
-        for (auto const& spec : specs_) {
+        for (auto const& spec : specs_) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
             // First line: option name with type placeholder
             out = std::format_to(out, "{}--{}", prefix, spec.name);
 
@@ -700,7 +702,7 @@ class ArgumentSpecs
             out = std::format_to(out, "\n");
 
             // Show choices if present (also indented 8 spaces)
-            if (spec.type == ArgType::Choice && !spec.choices.empty()) {
+            if ((spec.type == ArgType::Choice) && (!spec.choices.empty())) {
                 out = std::format_to(out, "        Valid values: ");
                 for (size_t i = 0; i < spec.choices.size(); ++i) {
                     if (i > 0) {

@@ -284,7 +284,7 @@ class StateMachine
 
   private:
     void process_one_event(Context& ctx, Event event, TimePoint event_time)
-    {
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         auto const& transition = Table.get(state_, event);
         if (!transition.is_valid()) {
             return;
@@ -315,7 +315,7 @@ class StateMachine
         // Notify observer when the transition did something: the state
         // changed, an action ran, or a hook ran (self-transitions with an
         // action or hooks still notify). Pure no-op self-loops stay silent.
-        if (old_state != state_ || transition.action != nullptr || hooks_ran) {
+        if ((old_state != state_) || (transition.action != nullptr) || hooks_ran) {
             observer_(old_state, event, transition.action_name, state_);
         }
     }

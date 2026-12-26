@@ -87,7 +87,7 @@ struct Client
     explicit Client(net::SocketAddress const& to)
     {
         fd = ::socket(to.family(), SOCK_STREAM, 0);
-        if (fd >= 0 && ::connect(fd, to.sockaddr(), to.length()) < 0) {
+        if ((fd >= 0) && (::connect(fd, to.sockaddr(), to.length()) < 0)) {
             ::close(fd);
             fd = -1;
         }
@@ -216,7 +216,7 @@ void stream_big(std::string_view uri, Site const& site)
     // arrive byte-exact.
     std::string response;
     std::array<char, 32768> buf{};
-    for (int i = 0; i < 20000 && response.size() < site.big.size(); ++i) {
+    for (int i = 0; (i < 20000) && (response.size() < site.big.size()); ++i) {
         pump(server, 1, i + 1);
         for (;;) {
             auto const n = ::recv(c.fd, buf.data(), buf.size(), 0);

@@ -93,7 +93,7 @@ using RequestBuffer = std::array<uint8_t, MAX_REQUEST_SIZE>;
 /// a receive that would block.
 [[nodiscard]] constexpr auto transient_error(int const error) noexcept -> bool
 {
-    return error == ENOBUFS || error == EAGAIN || error == EINTR || error == EBUSY;
+    return (error == ENOBUFS) || (error == EAGAIN) || (error == EINTR) || (error == EBUSY);
 }
 
 /// The host-order T at offset `at` of `bytes`. The caller has checked that
@@ -147,9 +147,9 @@ void put_attribute(BufferSerializerBuilder& b, uint16_t type, std::span<uint8_t 
 template <typename Visit>
 [[nodiscard]] auto walk_attributes(std::span<uint8_t const> const attributes, Visit const& visit) -> Status
 {
-    for (size_t at = 0; at + ATTRIBUTE_HEADER <= attributes.size();) {
+    for (size_t at = 0; (at + ATTRIBUTE_HEADER) <= attributes.size();) {
         size_t const length = load<uint16_t>(attributes, at);
-        if (length < ATTRIBUTE_HEADER || length > attributes.size() - at) {
+        if ((length < ATTRIBUTE_HEADER) || (length > (attributes.size() - at))) {
             return failure(bad_message());
         }
         uint16_t const type = load<uint16_t>(attributes, at + 2);
@@ -169,9 +169,9 @@ template <typename Visit>
 template <typename Visit>
 [[nodiscard]] auto walk_messages(std::span<uint8_t const> const datagram, Visit const& visit) -> std::optional<Status>
 {
-    for (size_t at = 0; at + MESSAGE_HEADER <= datagram.size();) {
+    for (size_t at = 0; (at + MESSAGE_HEADER) <= datagram.size();) {
         size_t const length = load<uint32_t>(datagram, at + OFFSET_LENGTH);
-        if (length < MESSAGE_HEADER || length > datagram.size() - at) {
+        if ((length < MESSAGE_HEADER) || (length > (datagram.size() - at))) {
             return failure(bad_message());
         }
         if (auto result = visit(datagram.subspan(at, length))) {
@@ -266,7 +266,7 @@ class Socket
         last_message_.clear();
         for (unsigned attempt = 1;; ++attempt) {
             auto outcome = once(buffer, build, on_reply);
-            if (outcome || attempt >= MAX_ATTEMPTS || !again(outcome.error())) {
+            if (outcome || (attempt >= MAX_ATTEMPTS) || (!again(outcome.error()))) {
                 return outcome;
             }
         }
@@ -290,7 +290,8 @@ class Socket
     /// so the request is).
     [[nodiscard]] static auto again(std::error_code const& error) noexcept -> bool
     {
-        return error == std::errc::message_size || (error.category() == std::system_category() && transient_error(error.value()));
+        return (error == std::errc::message_size) ||
+            ((error.category() == std::system_category()) && transient_error(error.value()));
     }
 
     /// One attempt at request(): built under a fresh sequence number, sent,
@@ -346,7 +347,7 @@ class Socket
         -> std::optional<Status>
     {
         return walk_messages(datagram, [&](std::span<uint8_t const> const message) -> std::optional<Status> {
-            if (load<uint32_t>(message, OFFSET_SEQUENCE) != seq || load<uint32_t>(message, OFFSET_PORT_ID) != port_id_) {
+            if ((load<uint32_t>(message, OFFSET_SEQUENCE) != seq) || (load<uint32_t>(message, OFFSET_PORT_ID) != port_id_)) {
                 return std::nullopt;
             }
             return deliver(message, request_size, on_reply);

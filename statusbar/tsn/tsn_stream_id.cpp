@@ -21,7 +21,7 @@ auto to_string(StreamId const& stream_id) -> std::string
 }
 
 auto from_string(std::string_view str, StreamId* /*tag*/) noexcept -> std::optional<StreamId>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     str = ieee::trim_whitespace(str);
 
     // Find the separator between EUI-48 and unique_id
@@ -35,11 +35,12 @@ auto from_string(std::string_view str, StreamId* /*tag*/) noexcept -> std::optio
     size_t const sep_pos = 17;  // After "aa:bb:cc:dd:ee:ff"
     (void)sep_pos;
 
-    if ((str.size() > 17 && (str[17] == ':' || str[17] == '-' || str[17] == '.' || str[17] == '/')) || str.size() >= 22) {
+    if (((str.size() > 17) && ((str[17] == ':') || (str[17] == '-') || (str[17] == '.') || (str[17] == '/'))) ||
+        (str.size() >= 22)) {
         // Format with separator after "aa:bb:cc:dd:ee:ff" or full 22+ char format
         eui48_part = str.substr(0, 17);
         unique_id_part = str.substr(18);
-    } else if (str.size() > 12 && str.size() <= 17) {
+    } else if ((str.size() > 12) && (str.size() <= 17)) {
         // Might be "aabbccddeeff:1234" format
         size_t const pos = str.find_first_of(":-./ ");
         if (pos == 12) {
@@ -59,7 +60,7 @@ auto from_string(std::string_view str, StreamId* /*tag*/) noexcept -> std::optio
     }
 
     // Parse unique_id (hex, 1-4 digits)
-    if (unique_id_part.empty() || unique_id_part.size() > 4) {
+    if (unique_id_part.empty() || (unique_id_part.size() > 4)) {
         return std::nullopt;
     }
 

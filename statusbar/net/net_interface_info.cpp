@@ -57,7 +57,7 @@ constexpr std::string_view SYSFS_NET = "/sys/class/net/";
 /// from a path.
 [[nodiscard]] auto sysfs_error(int value) noexcept -> std::error_code
 {
-    if (value == ENOENT || value == ENOTDIR) {
+    if ((value == ENOENT) || (value == ENOTDIR)) {
         return std::make_error_code(std::errc::no_such_device);
     }
     return errno_error(value);
@@ -128,7 +128,7 @@ template <typename Command>
 [[nodiscard]] auto sysfs_path(std::span<char> out, std::string_view name, std::string_view suffix) noexcept -> std::size_t
 {
     std::array<std::string_view, 3> const parts{SYSFS_NET, name, suffix};
-    if (SYSFS_NET.size() + name.size() + suffix.size() + 1 > out.size()) {
+    if ((SYSFS_NET.size() + name.size() + suffix.size() + 1) > out.size()) {
         return 0;
     }
     auto* cursor = out.data();
@@ -285,7 +285,7 @@ auto tx_queue_count(std::string_view const interface_name) -> StatusValue<uint16
     // test. It stays because the cost is one comparison and the
     // alternative -- handing a shaper a queue count of 0 -- is an mqprio
     // map whose classes point at queues that are never serviced.
-    if (*count == 0 || *count > UINT16_MAX) {
+    if ((*count == 0) || (*count > UINT16_MAX)) {
         return failure(std::make_error_code(std::errc::not_supported));
     }
     return success(static_cast<uint16_t>(*count));
@@ -328,7 +328,7 @@ auto ring_params(std::string_view const interface_name) -> StatusValue<RingParam
 
 auto rx_ring_change(RingParams const& params, uint32_t const rx_pending) noexcept -> StatusValue<bool>
 {
-    if (rx_pending == 0 || rx_pending > params.rx_max) {
+    if ((rx_pending == 0) || (rx_pending > params.rx_max)) {
         return failure(std::make_error_code(std::errc::invalid_argument));
     }
     return rx_pending != params.rx;
@@ -366,7 +366,7 @@ auto parse_link_speed(std::string_view const text) -> StatusValue<uint32_t>
     if (parsed.ec != std::errc{}) {
         return failure(std::make_error_code(std::errc::bad_message));
     }
-    if (speed <= 0 || speed > static_cast<long long>(UINT32_MAX)) {
+    if ((speed <= 0) || (speed > static_cast<long long>(UINT32_MAX))) {
         // SPEED_UNKNOWN is -1, and some drivers print 0. Neither is a speed.
         return failure(make_unknown_link_speed());
     }

@@ -137,7 +137,7 @@ class PoolClass
 template <size_t BlockSize, size_t Count, size_t Alignment = alignof(std::max_align_t)>
 struct PoolClassStorage
 {
-    static_assert(BlockSize > 0 && Count > 0, "a class has blocks");
+    static_assert((BlockSize > 0) && (Count > 0), "a class has blocks");
     static_assert((Alignment & (Alignment - 1)) == 0, "an alignment is a power of two");
     static constexpr size_t STRIDE = (BlockSize + Alignment - 1) / Alignment * Alignment;
 
@@ -270,7 +270,7 @@ class [[nodiscard]] PoolBlock
     /// Whether this is a block of @p pools.
     [[nodiscard]] auto is_from(Pools const& pools) const noexcept -> bool
     {
-        return bytes_ != nullptr && bytes_.get_deleter().pools() == &pools;
+        return (bytes_ != nullptr) && (bytes_.get_deleter().pools() == &pools);
     }
 
   private:

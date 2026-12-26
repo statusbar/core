@@ -37,30 +37,30 @@ TEST(phc, a_period_of_zero_turns_the_output_off_and_asks_for_nothing_else)
 {
     PeriodicOutput const off{.channel = 1, .period_ns = 0, .phase_ns = 5, .on_ns = 7, .one_shot = true};
     auto const flags = perout_flags(off);
-    EXPECT_TRUE(flags.has_value() && *flags == 0);
+    EXPECT_TRUE(flags.has_value() && (*flags == 0));
 }
 
 TEST(phc, the_flags_follow_what_the_request_asks_for)
 {
     PeriodicOutput const pps{.channel = 0, .period_ns = 1'000'000'000, .start_ns = 10'000'000'000};
     auto const plain = perout_flags(pps);
-    EXPECT_TRUE(plain.has_value() && *plain == 0);
+    EXPECT_TRUE(plain.has_value() && (*plain == 0));
 
     PeriodicOutput const aligned{.channel = 0, .period_ns = 1'000'000'000, .phase_ns = 0};
     auto const phase = perout_flags(aligned);
-    EXPECT_TRUE(phase.has_value() && *phase == PEROUT_PHASE);
+    EXPECT_TRUE(phase.has_value() && (*phase == PEROUT_PHASE));
 
     PeriodicOutput const shaped{
         .channel = 0, .period_ns = 1'000'000'000, .phase_ns = 250'000'000, .on_ns = 100'000'000, .one_shot = true};
     auto const all = perout_flags(shaped);
-    EXPECT_TRUE(all.has_value() && *all == (PEROUT_PHASE | PEROUT_DUTY_CYCLE | PEROUT_ONE_SHOT));
+    EXPECT_TRUE(all.has_value() && (*all == (PEROUT_PHASE | PEROUT_DUTY_CYCLE | PEROUT_ONE_SHOT)));
 }
 
 TEST(phc, a_request_the_kernel_would_refuse_is_refused_here_first)
 {
     auto const refused = [](PeriodicOutput const& output) {
         auto const flags = perout_flags(output);
-        return !flags.has_value() && flags.error() == std::make_error_code(std::errc::invalid_argument);
+        return (!flags.has_value()) && (flags.error() == std::make_error_code(std::errc::invalid_argument));
     };
     EXPECT_TRUE(refused(PeriodicOutput{.period_ns = -1}));
     EXPECT_TRUE(refused(PeriodicOutput{.period_ns = 1000, .phase_ns = 1000}));  // not below the period
@@ -78,7 +78,7 @@ TEST(phc, a_closed_device_answers_bad_file_descriptor)
     EXPECT_FALSE(clock.is_open());
     EXPECT_FALSE(clock.writable());
     auto const caps = clock.capabilities();
-    EXPECT_TRUE(!caps && caps.error() == std::errc::bad_file_descriptor);
+    EXPECT_TRUE((!caps) && (caps.error() == std::errc::bad_file_descriptor));
     EXPECT_TRUE(!clock.time_ns().has_value());
     EXPECT_TRUE(!clock.pin(0).has_value());
     EXPECT_TRUE(!clock.set_pin(0, PinFunction::none, 0).has_value());

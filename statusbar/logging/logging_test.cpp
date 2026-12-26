@@ -210,7 +210,7 @@ void log_into_both(TwoChannels& t)
 /// written, none when a channel was not taken.
 auto add_log_and_poll(TwoChannels& t, CaptureSink& sink) -> size_t
 {
-    if (!t.collector.add(t.media) || !t.collector.add(t.control)) {
+    if ((!t.collector.add(t.media)) || (!t.collector.add(t.control))) {
         return 0;
     }
     log_into_both(t);
@@ -221,10 +221,10 @@ auto add_log_and_poll(TwoChannels& t, CaptureSink& sink) -> size_t
 /// of its four, and last the note of what control's ring dropped.
 auto are_the_drained_lines(std::vector<std::string> const& lines) -> bool
 {
-    return lines.size() == 7U && lines[0].find("[media] wake ok") != std::string::npos &&
-        lines[0].find(" S ") != std::string::npos && lines[1].find("[media] xrun 3") != std::string::npos &&
-        lines[2].find("[control] srp Ready") != std::string::npos &&
-        lines.back().find("[control] log ring overflow: 7 message(s) dropped") != std::string::npos;
+    return (lines.size() == 7U) && (lines[0].find("[media] wake ok") != std::string::npos) &&
+        (lines[0].find(" S ") != std::string::npos) && (lines[1].find("[media] xrun 3") != std::string::npos) &&
+        (lines[2].find("[control] srp Ready") != std::string::npos) &&
+        (lines.back().find("[control] log ring overflow: 7 message(s) dropped") != std::string::npos);
 }
 
 }  // namespace

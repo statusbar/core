@@ -50,7 +50,7 @@ namespace {
 /// every tree of one distribution.
 [[nodiscard]] auto names_a_build_tree(std::string_view const run) -> bool
 {
-    return run.starts_with("/") && !run.starts_with("/usr");
+    return run.starts_with("/") && (!run.starts_with("/usr"));
 }
 
 }  // namespace

@@ -26,8 +26,8 @@ namespace detail {
 
 /// An integral argument that is formatted numerically (excludes char/bool).
 template <typename T>
-concept fmt_integer = std::integral<std::remove_cvref_t<T>> && !std::same_as<std::remove_cvref_t<T>, char> &&
-    !std::same_as<std::remove_cvref_t<T>, bool>;
+concept fmt_integer = std::integral<std::remove_cvref_t<T>> && (!std::same_as<std::remove_cvref_t<T>, char>) &&
+    (!std::same_as<std::remove_cvref_t<T>, bool>);
 
 /// Emit `mag` in `base` into `out`, honoring sign, width and zero/space pad.
 template <typename Out>
@@ -66,9 +66,9 @@ constexpr void emit_uint(Out& out, std::uint64_t mag, unsigned base, bool upper,
 
 template <typename Out>
 constexpr void format_arg(Out& out, fmt_integer auto v, Spec sp) noexcept
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     using T = decltype(v);
-    unsigned const base = (sp.type == 'x' || sp.type == 'X') ? 16U : (sp.type == 'b' || sp.type == 'B') ? 2U : 10U;
+    unsigned const base = ((sp.type == 'x') || (sp.type == 'X')) ? 16U : ((sp.type == 'b') || (sp.type == 'B')) ? 2U : 10U;
     bool const upper = (sp.type == 'X');
     bool neg = false;
     std::uint64_t mag = 0;
@@ -94,7 +94,7 @@ constexpr void format_arg(Out& out, char c, Spec /*sp*/) noexcept
 template <typename Out, std::size_t K>
 constexpr void format_arg(Out& out, char const (&s)[K], Spec /*sp*/) noexcept
 {
-    for (std::size_t i = 0; (i + 1) < K && s[i] != '\0'; ++i) {
+    for (std::size_t i = 0; ((i + 1) < K) && (s[i] != '\0'); ++i) {
         out.push_back(s[i]);
     }
 }
@@ -113,7 +113,7 @@ constexpr void format_arg(Out& out, fixed_str<M> const& s, Spec /*sp*/) noexcept
 /// sized fixed_str. Validation happens at compile time in worst_case<>().
 template <detail::literal Fmt, typename... Args>
 constexpr auto format(Args const&... args) -> fixed_str<detail::worst_case<Fmt, Args...>()>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     fixed_str<detail::worst_case<Fmt, Args...>()> out;
     std::string_view const f = Fmt.view();
     std::size_t i = 0;
@@ -122,14 +122,14 @@ constexpr auto format(Args const&... args) -> fixed_str<detail::worst_case<Fmt, 
         while (i < f.size()) {
             char const c = f[i];
             if (c == '{') {
-                if (i + 1 < f.size() && f[i + 1] == '{') {
+                if (((i + 1) < f.size()) && (f[i + 1] == '{')) {
                     out.push_back('{');
                     i += 2;
                     continue;
                 }
                 break;  // a real field
             }
-            if (c == '}' && i + 1 < f.size() && f[i + 1] == '}') {
+            if ((c == '}') && ((i + 1) < f.size()) && (f[i + 1] == '}')) {
                 out.push_back('}');
                 i += 2;
                 continue;
@@ -145,10 +145,10 @@ constexpr auto format(Args const&... args) -> fixed_str<detail::worst_case<Fmt, 
 
     while (i < f.size()) {  // trailing literal text
         char const c = f[i];
-        if (c == '{' && i + 1 < f.size() && f[i + 1] == '{') {
+        if ((c == '{') && ((i + 1) < f.size()) && (f[i + 1] == '{')) {
             out.push_back('{');
             i += 2;
-        } else if (c == '}' && i + 1 < f.size() && f[i + 1] == '}') {
+        } else if ((c == '}') && ((i + 1) < f.size()) && (f[i + 1] == '}')) {
             out.push_back('}');
             i += 2;
         } else {

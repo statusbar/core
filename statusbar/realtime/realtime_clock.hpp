@@ -263,7 +263,7 @@ namespace detail {
         return static_cast<int64_t>(LIMIT);
     }
     uint64_t const whole = seconds * ppb;
-    return static_cast<int64_t>(whole > LIMIT - part ? LIMIT : whole + part);
+    return static_cast<int64_t>(whole > (LIMIT - part) ? LIMIT : whole + part);
 }
 
 }  // namespace detail
@@ -278,7 +278,7 @@ namespace detail {
 [[nodiscard]] constexpr auto accumulated_drift(Nanoseconds const elapsed, uint32_t const ppb) noexcept -> Nanoseconds
 {
     constexpr int64_t BILLION = 1'000'000'000;
-    if (elapsed <= Nanoseconds::zero() || ppb == 0) {
+    if ((elapsed <= Nanoseconds::zero()) || (ppb == 0)) {
         return Nanoseconds::zero();
     }
     int64_t const seconds = elapsed.count() / BILLION;
@@ -324,10 +324,10 @@ namespace detail {
 /// would not fit.
 [[nodiscard]] constexpr auto add_accuracy(Nanoseconds const a, Nanoseconds const b) noexcept -> Nanoseconds
 {
-    if (a < Nanoseconds::zero() || b < Nanoseconds::zero()) {
+    if ((a < Nanoseconds::zero()) || (b < Nanoseconds::zero())) {
         return UNBOUNDED_ACCURACY;
     }
-    return a > UNBOUNDED_ACCURACY - b ? UNBOUNDED_ACCURACY : a + b;
+    return a > (UNBOUNDED_ACCURACY - b) ? UNBOUNDED_ACCURACY : a + b;
 }
 
 }  // namespace detail
@@ -380,7 +380,7 @@ struct ClockQuality
     /// Whether any bound is claimed at all (the clock has synchronized).
     [[nodiscard]] constexpr auto is_bounded() const noexcept -> bool
     {
-        return bound_at_sync >= Nanoseconds::zero() && bound_at_sync != UNBOUNDED_ACCURACY;
+        return (bound_at_sync >= Nanoseconds::zero()) && (bound_at_sync != UNBOUNDED_ACCURACY);
     }
 
     /// The time since the last synchronization event, never negative:
@@ -411,7 +411,7 @@ struct ClockQuality
     {
         // An uncertainty that has grown to the ceiling is no bound, whatever the limit.
         Nanoseconds const grown = uncertainty(now);
-        return is_bounded() && grown != UNBOUNDED_ACCURACY && grown <= limit;
+        return is_bounded() && (grown != UNBOUNDED_ACCURACY) && (grown <= limit);
     }
 
     /// This quality with @p extra added to its bound: what a further step
@@ -421,7 +421,7 @@ struct ClockQuality
     [[nodiscard]] constexpr auto widened_by(Nanoseconds const extra) const noexcept -> ClockQuality
     {
         ClockQuality wider = *this;
-        if (is_bounded() && extra > Nanoseconds::zero()) {
+        if (is_bounded() && (extra > Nanoseconds::zero())) {
             wider.bound_at_sync = detail::add_accuracy(bound_at_sync, extra);
         }
         return wider;
@@ -458,14 +458,14 @@ struct BoundedTime
     /// Whether any accuracy is claimed at all
     [[nodiscard]] constexpr auto is_bounded() const noexcept -> bool
     {
-        return accuracy >= Nanoseconds::zero() && accuracy != UNBOUNDED_ACCURACY;
+        return (accuracy >= Nanoseconds::zero()) && (accuracy != UNBOUNDED_ACCURACY);
     }
 
     /// Whether the worst-case error is within @p limit.
     /// @param limit The largest error the caller can tolerate
     [[nodiscard]] constexpr auto within(Nanoseconds const limit) const noexcept -> bool
     {
-        return is_bounded() && accuracy <= limit;
+        return is_bounded() && (accuracy <= limit);
     }
 
     auto operator==(BoundedTime const&) const noexcept -> bool = default;

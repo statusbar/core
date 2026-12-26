@@ -19,7 +19,7 @@ auto Parser::parse_file(std::string_view path) -> StatusValue<Table>
 
     std::stringstream buffer;
     buffer << file.rdbuf();
-    if (file.fail() && !file.eof()) {
+    if (file.fail() && (!file.eof())) {
         return failure(TomlError::file_read_error);
     }
 
@@ -58,7 +58,7 @@ auto Parser::parse_table_header(Table& root) -> StatusValue<Table*>
     }
 
     skip_whitespace();
-    if (!at_end() && peek() != '\n' && peek() != '\r' && peek() != '#') {
+    if ((!at_end()) && (peek() != '\n') && (peek() != '\r') && (peek() != '#')) {
         return failure(TomlError::expected_newline);
     }
 
@@ -138,7 +138,7 @@ auto Parser::parse_document() -> StatusValue<Table>
                 return forward_failure(result);
             }
             current_table = *result;
-        } else if (c == '\n' || c == '\r') {
+        } else if ((c == '\n') || (c == '\r')) {
             advance();
         } else if (is_key_start_char(c)) {
             auto result = insert_key_value(current_table);
@@ -210,7 +210,7 @@ auto Parser::get_or_create_array_of_tables(Table& root, std::span<std::string co
 }
 
 auto Parser::parse_key_value() -> StatusValue<std::pair<std::vector<std::string>, Value>>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     auto key_result = parse_key_path();
     if (!key_result) {
         return failure(key_result.error());
@@ -231,7 +231,7 @@ auto Parser::parse_key_value() -> StatusValue<std::pair<std::vector<std::string>
     }
 
     skip_whitespace();
-    if (!at_end() && peek() != '\n' && peek() != '\r' && peek() != '#') {
+    if ((!at_end()) && (peek() != '\n') && (peek() != '\r') && (peek() != '#')) {
         return failure(TomlError::expected_newline);
     }
 
@@ -280,7 +280,7 @@ auto Parser::parse_key() -> StatusValue<std::string>
 auto Parser::parse_bare_key() -> StatusValue<std::string>
 {
     std::string result;
-    while (!at_end() && is_bare_key_char(peek())) {
+    while ((!at_end()) && is_bare_key_char(peek())) {
         result += advance();
     }
     if (result.empty()) {
@@ -290,7 +290,7 @@ auto Parser::parse_bare_key() -> StatusValue<std::string>
 }
 
 auto Parser::parse_value() -> StatusValue<Value>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     skip_whitespace();
 
     if (at_end()) {
@@ -300,18 +300,18 @@ auto Parser::parse_value() -> StatusValue<Value>
     char const c = peek();
 
     if (c == '"') {
-        if (peek(1) == '"' && peek(2) == '"') {
+        if ((peek(1) == '"') && (peek(2) == '"')) {
             return parse_multiline_basic_string().transform([](std::string s) -> Value { return Value{std::move(s)}; });
         }
         return parse_basic_string().transform([](std::string s) -> Value { return Value{std::move(s)}; });
     }
     if (c == '\'') {
-        if (peek(1) == '\'' && peek(2) == '\'') {
+        if ((peek(1) == '\'') && (peek(2) == '\'')) {
             return parse_multiline_literal_string().transform([](std::string s) -> Value { return Value{std::move(s)}; });
         }
         return parse_literal_string().transform([](std::string s) -> Value { return Value{std::move(s)}; });
     }
-    if (c == 't' || c == 'f') {
+    if ((c == 't') || (c == 'f')) {
         return parse_boolean().transform([](bool b) -> Value { return Value{b}; });
     }
     if (c == '[') {
@@ -321,7 +321,7 @@ auto Parser::parse_value() -> StatusValue<Value>
         return parse_inline_table().transform([](Table t) -> Value { return Value{std::move(t)}; });
     }
     auto const is_number_start = [](char ch) {
-        return ch == '-' || ch == '+' || ch == 'n' || ch == 'i' || std::isdigit(static_cast<unsigned char>(ch)) != 0;
+        return (ch == '-') || (ch == '+') || (ch == 'n') || (ch == 'i') || (std::isdigit(static_cast<unsigned char>(ch)) != 0);
     };
     if (is_number_start(c)) {
         return parse_number();
@@ -404,7 +404,7 @@ auto Parser::parse_basic_string() -> StatusValue<std::string>
 }
 
 auto Parser::parse_multiline_basic_string() -> StatusValue<std::string>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // Skip opening """
     advance();
     advance();
@@ -413,14 +413,14 @@ auto Parser::parse_multiline_basic_string() -> StatusValue<std::string>
     // Skip immediate newline if present
     if (peek() == '\n') {
         advance();
-    } else if (peek() == '\r' && peek(1) == '\n') {
+    } else if ((peek() == '\r') && (peek(1) == '\n')) {
         advance();
         advance();
     }
 
     std::string result;
     while (!at_end()) {
-        if (peek() == '"' && peek(1) == '"' && peek(2) == '"') {
+        if ((peek() == '"') && (peek(1) == '"') && (peek(2) == '"')) {
             advance();
             advance();
             advance();
@@ -431,12 +431,14 @@ auto Parser::parse_multiline_basic_string() -> StatusValue<std::string>
             if (at_end()) {
                 return failure(TomlError::invalid_escape_sequence);
             }
-            auto const is_line_ending_whitespace = [](char ch) { return ch == '\n' || ch == '\r' || ch == ' ' || ch == '\t'; };
+            auto const is_line_ending_whitespace = [](char ch) {
+                return (ch == '\n') || (ch == '\r') || (ch == ' ') || (ch == '\t');
+            };
             char const escaped = peek();
             if (is_line_ending_whitespace(escaped)) {
                 // Line-ending backslash - skip whitespace and newlines
                 skip_whitespace();
-                while (peek() == '\n' || peek() == '\r') {
+                while ((peek() == '\n') || (peek() == '\r')) {
                     advance();
                     skip_whitespace();
                 }
@@ -479,7 +481,7 @@ auto Parser::parse_literal_string() -> StatusValue<std::string>
 }
 
 auto Parser::parse_multiline_literal_string() -> StatusValue<std::string>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // Skip opening '''
     advance();
     advance();
@@ -488,14 +490,14 @@ auto Parser::parse_multiline_literal_string() -> StatusValue<std::string>
     // Skip immediate newline if present
     if (peek() == '\n') {
         advance();
-    } else if (peek() == '\r' && peek(1) == '\n') {
+    } else if ((peek() == '\r') && (peek(1) == '\n')) {
         advance();
         advance();
     }
 
     std::string result;
     while (!at_end()) {
-        if (peek() == '\'' && peek(1) == '\'' && peek(2) == '\'') {
+        if ((peek() == '\'') && (peek(1) == '\'') && (peek(2) == '\'')) {
             advance();
             advance();
             advance();
@@ -516,11 +518,11 @@ auto Parser::parse_unicode_escape(int digits) -> StatusValue<std::string>
         }
         char const c = advance();
         codepoint *= 16;
-        if (c >= '0' && c <= '9') {
+        if ((c >= '0') && (c <= '9')) {
             codepoint += static_cast<uint32_t>(c - '0');
-        } else if (c >= 'a' && c <= 'f') {
+        } else if ((c >= 'a') && (c <= 'f')) {
             codepoint += static_cast<uint32_t>(c - 'a' + 10);
-        } else if (c >= 'A' && c <= 'F') {
+        } else if ((c >= 'A') && (c <= 'F')) {
             codepoint += static_cast<uint32_t>(c - 'A' + 10);
         } else {
             return failure(TomlError::invalid_escape_sequence);
@@ -528,7 +530,7 @@ auto Parser::parse_unicode_escape(int digits) -> StatusValue<std::string>
     }
 
     // Reject Unicode surrogate codepoints (U+D800-U+DFFF) per TOML spec
-    if (codepoint >= 0xD800 && codepoint <= 0xDFFF) {
+    if ((codepoint >= 0xD800) && (codepoint <= 0xDFFF)) {
         return failure(TomlError::invalid_unicode_codepoint);
     }
 
@@ -567,8 +569,8 @@ auto Parser::parse_boolean() -> StatusValue<bool>
 }
 
 auto Parser::collect_number_prefix(std::string& num_str) -> NumberBase
-{
-    if (peek() == '+' || peek() == '-') {
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    if ((peek() == '+') || (peek() == '-')) {
         num_str += advance();
     }
     if (peek() != '0') {
@@ -576,15 +578,15 @@ auto Parser::collect_number_prefix(std::string& num_str) -> NumberBase
     }
     num_str += advance();
     char const next = peek();
-    if (next == 'x' || next == 'X') {
+    if ((next == 'x') || (next == 'X')) {
         num_str += advance();
         return NumberBase::Hex;
     }
-    if (next == 'o' || next == 'O') {
+    if ((next == 'o') || (next == 'O')) {
         num_str += advance();
         return NumberBase::Octal;
     }
-    if (next == 'b' || next == 'B') {
+    if ((next == 'b') || (next == 'B')) {
         num_str += advance();
         return NumberBase::Binary;
     }
@@ -599,9 +601,9 @@ void Parser::collect_number_digits(std::string& num_str, NumberBase base, bool& 
             case NumberBase::Hex:
                 return std::isxdigit(uc) != 0;
             case NumberBase::Octal:
-                return c >= '0' && c <= '7';
+                return (c >= '0') && (c <= '7');
             case NumberBase::Binary:
-                return c == '0' || c == '1';
+                return (c == '0') || (c == '1');
             case NumberBase::Decimal:
                 return std::isdigit(uc) != 0;
         }
@@ -621,13 +623,13 @@ void Parser::collect_number_digits(std::string& num_str, NumberBase base, bool& 
         if (base != NumberBase::Decimal) {
             break;  // Typed literal saw a non-matching character.
         }
-        if (c == '.' && !has_dot && !has_exp) {
+        if ((c == '.') && (!has_dot) && (!has_exp)) {
             has_dot = true;
             num_str += advance();
-        } else if ((c == 'e' || c == 'E') && !has_exp) {
+        } else if (((c == 'e') || (c == 'E')) && (!has_exp)) {
             has_exp = true;
             num_str += advance();
-            if (peek() == '+' || peek() == '-') {
+            if ((peek() == '+') || (peek() == '-')) {
                 num_str += advance();
             }
         } else {
@@ -639,7 +641,7 @@ void Parser::collect_number_digits(std::string& num_str, NumberBase base, bool& 
 auto Parser::parse_inf_or_nan(std::string const& num_str) -> StatusValue<Value>
 {
     std::string word;
-    while (!at_end() && std::isalpha(static_cast<unsigned char>(peek())) != 0) {
+    while ((!at_end()) && (std::isalpha(static_cast<unsigned char>(peek())) != 0)) {
         word += advance();
     }
     if (word == "inf") {
@@ -656,14 +658,14 @@ auto Parser::parse_float_literal(std::string const& num_str) -> StatusValue<Valu
 {
     char* end = nullptr;  // NOLINT(misc-const-correctness) - modified by strtod
     double const value = std::strtod(num_str.c_str(), &end);
-    if (end != num_str.c_str() + num_str.size()) {
+    if (end != (num_str.c_str() + num_str.size())) {
         return failure(TomlError::invalid_number);
     }
     return success(Value{value});
 }
 
 auto Parser::parse_int_literal(std::string const& num_str, NumberBase base) -> StatusValue<Value>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     char const* const start = num_str.c_str();
     char const* const end_ptr = num_str.c_str() + num_str.size();
 
@@ -674,7 +676,7 @@ auto Parser::parse_int_literal(std::string const& num_str, NumberBase base) -> S
         if (ec == std::errc::result_out_of_range) {
             return failure(TomlError::number_overflow);
         }
-        if (ec != std::errc{} || ptr != end_ptr) {
+        if ((ec != std::errc{}) || (ptr != end_ptr)) {
             return failure(TomlError::invalid_number);
         }
         return success(Value{value});
@@ -682,7 +684,7 @@ auto Parser::parse_int_literal(std::string const& num_str, NumberBase base) -> S
 
     // Non-decimal: handle sign manually and skip the 2-char base prefix.
     char const* digit_start = start;
-    if (*digit_start == '-' || *digit_start == '+') {
+    if ((*digit_start == '-') || (*digit_start == '+')) {
         ++digit_start;
     }
     digit_start += 2;  // skip 0x / 0o / 0b
@@ -707,11 +709,11 @@ auto Parser::parse_int_literal(std::string const& num_str, NumberBase base) -> S
     if (ec == std::errc::result_out_of_range) {
         return failure(TomlError::number_overflow);
     }
-    if (ec != std::errc{} || ptr != end_ptr) {
+    if ((ec != std::errc{}) || (ptr != end_ptr)) {
         return failure(TomlError::invalid_number);
     }
     if (negative) {
-        if (uvalue > static_cast<uint64_t>(INT64_MAX) + 1U) {
+        if (uvalue > (static_cast<uint64_t>(INT64_MAX) + 1U)) {
             return failure(TomlError::number_overflow);
         }
         return success(Value{-static_cast<int64_t>(uvalue)});
@@ -723,7 +725,7 @@ auto Parser::parse_int_literal(std::string const& num_str, NumberBase base) -> S
 }
 
 auto Parser::parse_number() -> StatusValue<Value>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     std::string num_str;
     auto const base = collect_number_prefix(num_str);
 
@@ -731,7 +733,7 @@ auto Parser::parse_number() -> StatusValue<Value>
     bool has_exp = false;
     collect_number_digits(num_str, base, has_dot, has_exp);
 
-    if (num_str.empty() || num_str == "+" || num_str == "-") {
+    if (num_str.empty() || (num_str == "+") || (num_str == "-")) {
         return parse_inf_or_nan(num_str);
     }
     if (has_dot || has_exp) {
@@ -741,7 +743,7 @@ auto Parser::parse_number() -> StatusValue<Value>
 }
 
 auto Parser::parse_array() -> StatusValue<Array>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (peek() != '[') {
         return failure(TomlError::unterminated_array);
     }
@@ -758,7 +760,7 @@ auto Parser::parse_array() -> StatusValue<Array>
     Array result;
     skip_whitespace_and_newlines();
 
-    while (!at_end() && peek() != ']') {
+    while ((!at_end()) && (peek() != ']')) {
         auto value_result = parse_value();
         if (!value_result) {
             --nesting_depth_;
@@ -785,7 +787,7 @@ auto Parser::parse_array() -> StatusValue<Array>
 }
 
 auto Parser::parse_inline_table() -> StatusValue<Table>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (peek() != '{') {
         return failure(TomlError::unterminated_inline_table);
     }
@@ -801,7 +803,7 @@ auto Parser::parse_inline_table() -> StatusValue<Table>
     Table result;
     skip_whitespace();
 
-    while (!at_end() && peek() != '}') {
+    while ((!at_end()) && (peek() != '}')) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         auto key_result = parse_key_path();
         if (!key_result) {
             --nesting_depth_;
@@ -883,14 +885,14 @@ auto Parser::match(std::string_view expected) -> bool
 
 void Parser::skip_whitespace_and_newlines()
 {
-    auto const is_whitespace_or_newline = [](char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'; };
+    auto const is_whitespace_or_newline = [](char ch) { return (ch == ' ') || (ch == '\t') || (ch == '\n') || (ch == '\r'); };
     while (!at_end()) {
         char const c = peek();
         if (is_whitespace_or_newline(c)) {
             advance();
         } else if (c == '#') {
             // Skip comment
-            while (!at_end() && peek() != '\n') {
+            while ((!at_end()) && (peek() != '\n')) {
                 advance();
             }
         } else {
@@ -901,14 +903,14 @@ void Parser::skip_whitespace_and_newlines()
 
 void Parser::skip_whitespace_and_comments()
 {
-    auto const is_horizontal_whitespace_or_cr = [](char ch) { return ch == ' ' || ch == '\t' || ch == '\r'; };
+    auto const is_horizontal_whitespace_or_cr = [](char ch) { return (ch == ' ') || (ch == '\t') || (ch == '\r'); };
     while (!at_end()) {
         char const c = peek();
         if (is_horizontal_whitespace_or_cr(c)) {
             advance();
         } else if (c == '#') {
             // Comments run to end of line; \r before \n is part of the comment
-            while (!at_end() && peek() != '\n') {
+            while ((!at_end()) && (peek() != '\n')) {
                 advance();
             }
         } else {

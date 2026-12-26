@@ -80,7 +80,7 @@ struct IPv4Address
 
     /// Check if this is a private address (RFC 1918)
     [[nodiscard]] constexpr auto is_private() const noexcept -> bool
-    {
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         uint8_t const first = octet(0);
         uint8_t const second = octet(1);
 
@@ -89,12 +89,12 @@ struct IPv4Address
             return true;
         }
         // 172.16.0.0/12
-        auto is_172_16_block = [](uint8_t f, uint8_t s) constexpr noexcept -> bool { return f == 172 && s >= 16 && s <= 31; };
+        auto is_172_16_block = [](uint8_t f, uint8_t s) constexpr noexcept -> bool { return (f == 172) && (s >= 16) && (s <= 31); };
         if (is_172_16_block(first, second)) {
             return true;
         }
         // 192.168.0.0/16
-        if (first == 192 && second == 168) {
+        if ((first == 192) && (second == 168)) {
             return true;
         }
         return false;
@@ -136,7 +136,7 @@ static_assert(alignof(IPv4Address) == 1, "IPv4Address must have 1-byte alignment
 /// character once.
 /// @param text The text to parse
 [[nodiscard]] constexpr auto parse_ipv4(std::string_view const text) noexcept -> std::optional<IPv4Address>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     std::array<uint8_t, IPv4Address::LENGTH> octets{};
     size_t index = 0;   // which octet is being read
     size_t digits = 0;  // digits seen so far in this one
@@ -145,7 +145,7 @@ static_assert(alignof(IPv4Address) == 1, "IPv4Address must have 1-byte alignment
     for (char const c : text) {
         if (c == '.') {
             // A dot closes an octet, and there are only three of them.
-            if (digits == 0 || index + 1 == octets.size()) {
+            if ((digits == 0) || ((index + 1) == octets.size())) {
                 return std::nullopt;
             }
             octets[index] = static_cast<uint8_t>(value);
@@ -154,12 +154,12 @@ static_assert(alignof(IPv4Address) == 1, "IPv4Address must have 1-byte alignment
             value = 0;
             continue;
         }
-        if (c < '0' || c > '9' || digits == 3) {
+        if ((c < '0') || (c > '9') || (digits == 3)) {
             return std::nullopt;
         }
         // A second digit after a 0 is the ambiguous form: only a lone 0 is an
         // octet.
-        if (digits == 1 && value == 0) {
+        if ((digits == 1) && (value == 0)) {
             return std::nullopt;
         }
         value = (value * 10) + static_cast<unsigned>(c - '0');
@@ -170,7 +170,7 @@ static_assert(alignof(IPv4Address) == 1, "IPv4Address must have 1-byte alignment
     }
 
     // Three dots seen, and the last octet has digits of its own.
-    if (index + 1 != octets.size() || digits == 0) {
+    if (((index + 1) != octets.size()) || (digits == 0)) {
         return std::nullopt;
     }
     octets[index] = static_cast<uint8_t>(value);

@@ -130,7 +130,7 @@ template <typename T = void>
 [[nodiscard]] constexpr auto forward_failure(std::expected<T, std::error_code> const& v) noexcept
 {
     auto const has_value = v.has_value();
-    STATUSBAR_ASSERT(!has_value && "forward_failure called on a success value");
+    STATUSBAR_ASSERT((!has_value) && "forward_failure called on a success value");
     return std::unexpected(v.error());
 }
 

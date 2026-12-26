@@ -20,7 +20,7 @@ auto PcapReplayDriver::open(std::string const& input_path, std::pmr::memory_reso
 }
 
 auto PcapReplayDriver::next(ReplayEvent& out) -> StatusValue<bool>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     uint64_t ts_us = 0;
     out.frame = ieee::EthernetFrame{};
     uint16_t outer_ethertype = 0;
@@ -41,7 +41,7 @@ auto PcapReplayDriver::next(ReplayEvent& out) -> StatusValue<bool>
     // pcap reader hands us the outer ethertype (0x8100) and the 4-byte
     // VLAN field plus inner ethertype sit at the start of `payload`:
     // [TCI_hi, TCI_lo, innerT_hi, innerT_lo, ...].
-    if (outer_ethertype == ieee::VlanTag::ETHERTYPE && out.payload.size() >= 4) {
+    if ((outer_ethertype == ieee::VlanTag::ETHERTYPE) && (out.payload.size() >= 4)) {
         uint16_t const raw_tci = static_cast<uint16_t>((static_cast<uint16_t>(out.payload[0]) << 8) | out.payload[1]);
         out.frame.vlan_tag = ieee::VlanTag::from_raw(ieee::VlanTag::ETHERTYPE, raw_tci);
         out.frame.ethertype = static_cast<uint16_t>((static_cast<uint16_t>(out.payload[2]) << 8) | out.payload[3]);

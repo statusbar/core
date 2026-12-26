@@ -299,7 +299,7 @@ TEST(args_generate, bash_handles_device_type)
     auto script = specs.generate_bash("net-tool");
     EXPECT_TRUE(script.find("--interface") != std::string::npos);
     // Device type should trigger network interface completion
-    EXPECT_TRUE(script.find("ifconfig") != std::string::npos || script.find("ip ") != std::string::npos);
+    EXPECT_TRUE((script.find("ifconfig") != std::string::npos) || (script.find("ip ") != std::string::npos));
 }
 
 //
@@ -420,7 +420,7 @@ TEST(args_type_traits, float_get_falls_back_to_default_on_string_value)
     float out = 0.0f;
     specs.add<float>("val", "test", 3.5f, [&](float v) { out = v; });
     (void)specs.apply(root);
-    EXPECT_TRUE(out > 3.4f && out < 3.6f);
+    EXPECT_TRUE((out > 3.4f) && (out < 3.6f));
 }
 
 TEST(args_type_traits, float_get)
@@ -431,7 +431,7 @@ TEST(args_type_traits, float_get)
     float out = 0.0f;
     specs.add<float>("val", "test", 0.0f, [&](float v) { out = v; });
     (void)specs.apply(root);
-    EXPECT_TRUE(out > 2.4f && out < 2.6f);
+    EXPECT_TRUE((out > 2.4f) && (out < 2.6f));
 }
 
 TEST(args_type_traits, string_view_get)
@@ -512,7 +512,7 @@ TEST(args_cli_types, double_get_value)
     toml::Table root;
     root.set("rate", toml::Value{48000.0});
     auto val = ArgTypeTraits<double>::get_value(root, "rate", 0.0);
-    EXPECT_TRUE(val > 47999.0 && val < 48001.0);
+    EXPECT_TRUE((val > 47999.0) && (val < 48001.0));
 }
 
 TEST(args_cli_types, bool_get_value)

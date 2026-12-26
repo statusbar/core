@@ -29,7 +29,7 @@ struct AtomicHistogramConfig
     /// Calculate number of bins (excluding underflow/overflow)
     [[nodiscard]] constexpr auto num_bins() const noexcept -> int64_t
     {
-        if (bin_width_ns <= 0 || high_ns <= low_ns) {
+        if ((bin_width_ns <= 0) || (high_ns <= low_ns)) {
             return 0;
         }
         return (high_ns - low_ns) / bin_width_ns;
@@ -38,7 +38,7 @@ struct AtomicHistogramConfig
     /// Check if configuration is valid
     [[nodiscard]] constexpr auto is_valid() const noexcept -> bool
     {
-        return bin_width_ns > 0 && high_ns > low_ns && num_bins() > 0;
+        return (bin_width_ns > 0) && (high_ns > low_ns) && (num_bins() > 0);
     }
 };
 
@@ -113,7 +113,7 @@ class AtomicHistogram : public AtomicHistogramBase
         /// Format histogram as ASCII bar chart.
         template <typename OutputIt>
         auto format_to(OutputIt out, int const bar_width = 40) const -> OutputIt
-        {
+        {  // NOLINT(statusbar-block-statements) a long block that waits for a split
             if (num_bins == 0) {
                 return std::format_to(out, "  (histogram not configured)\n");
             }
@@ -155,7 +155,7 @@ class AtomicHistogram : public AtomicHistogramBase
                 int64_t const low = bin_low(i);
                 int64_t const count = bins[i];
                 auto should_display_bin = [&](size_t idx, int64_t cnt) -> bool {
-                    return cnt > 0 || (idx > 0 && bins[idx - 1] > 0) || (idx + 1 < num_bins && bins[idx + 1] > 0);
+                    return (cnt > 0) || ((idx > 0) && (bins[idx - 1] > 0)) || (((idx + 1) < num_bins) && (bins[idx + 1] > 0));
                 };
                 if (should_display_bin(i, count)) {
                     out = std::format_to(

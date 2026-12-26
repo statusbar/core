@@ -59,7 +59,7 @@ class NotificationPipe
     }
 
     /// Check if the pipe was created successfully
-    [[nodiscard]] auto valid() const noexcept -> bool { return read_fd_ >= 0 && write_fd_ >= 0; }
+    [[nodiscard]] auto valid() const noexcept -> bool { return (read_fd_ >= 0) && (write_fd_ >= 0); }
 
     /// Get the read end fd (for polling by reactor)
     [[nodiscard]] auto read_fd() const noexcept -> int { return read_fd_; }

@@ -110,7 +110,7 @@ template <typename Pipe, typename Publish>
 auto publishes_taken(Pipe& pipe, int const tries, Publish publish) -> int
 {
     int taken = 0;
-    while (taken < tries && publish(pipe, taken)) {
+    while ((taken < tries) && publish(pipe, taken)) {
         ++taken;
     }
     return taken;
@@ -124,12 +124,12 @@ auto streams_in_order_while_full(Pipe& pipe, int const capacity, int const laps,
 {
     int next_in = publishes_taken(pipe, capacity, publish);
     int next_out = 0;
-    for (; next_in < capacity * (laps + 1); ++next_in, ++next_out) {
-        if (consume(pipe) != std::optional<int>{next_out} || !publish(pipe, next_in)) {
+    for (; next_in < (capacity * (laps + 1)); ++next_in, ++next_out) {
+        if ((consume(pipe) != std::optional<int>{next_out}) || (!publish(pipe, next_in))) {
             return false;
         }
     }
-    return next_in - next_out == capacity && !pipe.can_publish();
+    return ((next_in - next_out) == capacity) && (!pipe.can_publish());
 }
 
 }  // namespace
@@ -239,13 +239,13 @@ TEST(sync_message_pipe, fifo_alignment_avoids_false_sharing)
     // separate cache lines, otherwise producer/consumer cores will
     // bounce the line on every publish/consume.
     static_assert(alignof(QueuedPipe<int, 4>) >= cache_line_bytes);
-    EXPECT_TRUE(sizeof(QueuedPipe<int, 4>) >= 2U * cache_line_bytes);
+    EXPECT_TRUE(sizeof(QueuedPipe<int, 4>) >= (2U * cache_line_bytes));
 }
 
 TEST(sync_message_pipe, timed_alignment_avoids_false_sharing)
 {
     static_assert(alignof(TimedPipe<int, 4>) >= cache_line_bytes);
-    EXPECT_TRUE(sizeof(TimedPipe<int, 4>) >= 2U * cache_line_bytes);
+    EXPECT_TRUE(sizeof(TimedPipe<int, 4>) >= (2U * cache_line_bytes));
 }
 
 TEST(sync_message_pipe, timed_holds_back_until_due)
@@ -343,7 +343,7 @@ TEST(sync_message_pipe, latest_concurrent_publish_consume_no_torn_reads)
 
     std::thread consumer{[&] {
         uint64_t last = 0;
-        while (!producer_done.load(std::memory_order_acquire) || pipe.can_consume()) {
+        while ((!producer_done.load(std::memory_order_acquire)) || pipe.can_consume()) {
             if (auto m = pipe.try_consume()) {
                 if (m->lo != m->hi) {
                     torn_read_seen.store(true, std::memory_order_relaxed);
@@ -404,7 +404,7 @@ TEST(sync_message_pipe, latest_burst_final_value_never_stranded)
             // sanitizer runs don't flake — a stranded value never arrives at
             // all, so a genuine regression always exhausts it.
             auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
-            while (acked.load(std::memory_order_acquire) != base + burst_len) {
+            while (acked.load(std::memory_order_acquire) != (base + burst_len)) {
                 if (std::chrono::steady_clock::now() > deadline) {
                     timed_out.store(true, std::memory_order_relaxed);
                     stop.store(true, std::memory_order_release);
@@ -510,8 +510,8 @@ concept HasUncheckedCalls = requires(Pipe& pipe) { pipe.consume(); } || requires
 using Owned = std::unique_ptr<int>;
 static_assert(HasUncheckedCalls<QueuedPipe<int, 4>>);
 static_assert(!HasUncheckedCalls<QueuedPipe<Owned, 4>>);
-static_assert(OwningMessage<Owned> && !PlainMessage<Owned>);
-static_assert(!OwningMessage<std::shared_ptr<int>> && !PlainMessage<std::shared_ptr<int>>);  // it can be shared
+static_assert(OwningMessage<Owned> && (!PlainMessage<Owned>));
+static_assert((!OwningMessage<std::shared_ptr<int>>) && (!PlainMessage<std::shared_ptr<int>>));  // it can be shared
 
 TEST(sync_message_pipe, fifo_moves_an_owning_message_in_and_out_in_order)
 {
@@ -521,8 +521,8 @@ TEST(sync_message_pipe, fifo_moves_an_owning_message_in_and_out_in_order)
         EXPECT_TRUE(pipe.try_publish(std::make_unique<int>(i + 100)));
         auto const first = pipe.try_consume();
         auto const second = pipe.try_consume();
-        EXPECT_TRUE(first && *first && **first == i);
-        EXPECT_TRUE(second && *second && **second == i + 100);
+        EXPECT_TRUE(first && *first && (**first == i));
+        EXPECT_TRUE(second && *second && (**second == (i + 100)));
         EXPECT_FALSE(pipe.try_consume().has_value());
     }
 }
@@ -536,7 +536,7 @@ TEST(sync_message_pipe, a_full_fifo_takes_an_owning_message_and_destroys_it)
     EXPECT_FALSE(pipe.try_publish(std::move(third)));
     EXPECT_EQ(third, nullptr);  // NOLINT(bugprone-use-after-move): refused or not, it is the pipe's
     auto const first = pipe.try_consume();
-    EXPECT_TRUE(first && *first && **first == 1);  // and what was queued is as it was
+    EXPECT_TRUE(first && *first && (**first == 1));  // and what was queued is as it was
 }
 
 TEST_MAIN(statusbar_itc, itc_message_pipe_test)

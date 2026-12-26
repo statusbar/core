@@ -69,9 +69,9 @@ TEST(mem_pools_functional, blocks_taken_on_one_thread_are_given_back_on_another)
     std::atomic<size_t> received{0};
 
     std::thread consumer{[&] {
-        while (!done.load(std::memory_order_acquire) || pipe.can_consume()) {
+        while ((!done.load(std::memory_order_acquire)) || pipe.can_consume()) {
             while (auto const h = pipe.try_consume()) {
-                if (!h->frame || !still_marked(h->frame.bytes(), h->owner)) {
+                if ((!h->frame) || (!still_marked(h->frame.bytes(), h->owner))) {
                     bad.fetch_add(1, std::memory_order_relaxed);
                 }
                 received.fetch_add(1, std::memory_order_relaxed);
@@ -140,7 +140,7 @@ TEST(mem_pools_functional, threads_taking_and_giving_back_at_once_never_share_a_
             std::array<PoolBlock, 6> held{};
             for (size_t i = 0; i < ROUNDS; ++i) {
                 size_t const slot = i % held.size();
-                if (held[slot] && !still_marked(held[slot].bytes(), owner)) {
+                if (held[slot] && (!still_marked(held[slot].bytes(), owner))) {
                     bad.fetch_add(1);
                 }
                 held[slot] = PoolBlock{};

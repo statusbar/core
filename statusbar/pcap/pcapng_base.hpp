@@ -121,7 +121,7 @@ enum class PcapngIdbOption : uint16_t
 [[nodiscard]] constexpr auto pcapng_ticks_to_us(uint64_t ticks, uint64_t units_per_second) noexcept -> uint64_t
 {
     constexpr uint64_t us_per_second = 1'000'000;
-    if (units_per_second == 0 || units_per_second == us_per_second) {
+    if ((units_per_second == 0) || (units_per_second == us_per_second)) {
         return ticks;
     }
     uint64_t const whole_seconds = ticks / units_per_second;

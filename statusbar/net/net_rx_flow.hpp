@@ -59,7 +59,7 @@ struct RxFlowRange
 
     [[nodiscard]] constexpr auto contains(uint32_t const location) const noexcept -> bool
     {
-        return location >= first && location - first < count;
+        return (location >= first) && ((location - first) < count);
     }
 };
 

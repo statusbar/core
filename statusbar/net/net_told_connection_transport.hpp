@@ -80,7 +80,7 @@ class ToldConnectionTransport final : public ConnectionTransport
     /// closed or the bytes do not fit the inbound buffer.
     auto peer_sends(size_t slot, std::span<uint8_t const> bytes) -> bool
     {
-        if (!slot_ok(slot) || bytes.size() > slots_[slot].inbound.size() - slots_[slot].inbound_end) {
+        if ((!slot_ok(slot)) || (bytes.size() > (slots_[slot].inbound.size() - slots_[slot].inbound_end))) {
             return false;
         }
         auto& s = slots_[slot];
@@ -191,7 +191,7 @@ class ToldConnectionTransport final : public ConnectionTransport
         size_t const n = s.take(out);
         // Nothing to hand over: the end of the stream if the peer has shut
         // down, else nothing yet.
-        if (n == 0 && !s.peer_shut_down) {
+        if ((n == 0) && (!s.peer_shut_down)) {
             return failure(NetError::would_block);
         }
         return n;
@@ -277,11 +277,11 @@ class ToldConnectionTransport final : public ConnectionTransport
         }
     };
 
-    [[nodiscard]] auto slot_ok(size_t slot) const noexcept -> bool { return slot < slots_.size() && slots_[slot].open; }
+    [[nodiscard]] auto slot_ok(size_t slot) const noexcept -> bool { return (slot < slots_.size()) && slots_[slot].open; }
 
     auto raise_writable(size_t slot, int64_t now_ns) -> bool
     {
-        if (!slot_ok(slot) || !slots_[slot].want_write || slots_[slot].write_window == 0) {
+        if ((!slot_ok(slot)) || (!slots_[slot].want_write) || (slots_[slot].write_window == 0)) {
             return false;
         }
         handler_->on_writable(slot, now_ns);
@@ -290,11 +290,11 @@ class ToldConnectionTransport final : public ConnectionTransport
 
     auto raise_readable(size_t slot, int64_t now_ns) -> bool
     {
-        if (!slot_ok(slot) || !slots_[slot].want_read) {
+        if ((!slot_ok(slot)) || (!slots_[slot].want_read)) {
             return false;
         }
         Slot const& s = slots_[slot];
-        if (s.inbound_begin == s.inbound_end && !s.peer_shut_down && !s.peer_reset) {
+        if ((s.inbound_begin == s.inbound_end) && (!s.peer_shut_down) && (!s.peer_reset)) {
             return false;
         }
         handler_->on_readable(slot, now_ns);

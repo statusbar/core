@@ -67,22 +67,23 @@ constexpr std::size_t parse_field(std::string_view f, std::size_t i, Spec& sp) n
 {
     sp = Spec{};
     ++i;  // past '{'
-    if (i < f.size() && f[i] == ':') {
+    if ((i < f.size()) && (f[i] == ':')) {
         ++i;
-        if (i < f.size() && f[i] == '0') {
+        if ((i < f.size()) && (f[i] == '0')) {
             sp.zero = true;
             ++i;
         }
-        while (i < f.size() && f[i] >= '0' && f[i] <= '9') {
+        while ((i < f.size()) && (f[i] >= '0') && (f[i] <= '9')) {
             sp.width = (sp.width * 10) + static_cast<std::size_t>(f[i] - '0');
             ++i;
         }
-        if (i < f.size() && (f[i] == 'd' || f[i] == 'x' || f[i] == 'X' || f[i] == 'b' || f[i] == 'B' || f[i] == 's')) {
+        if ((i < f.size()) &&
+            ((f[i] == 'd') || (f[i] == 'x') || (f[i] == 'X') || (f[i] == 'b') || (f[i] == 'B') || (f[i] == 's'))) {
             sp.type = f[i];
             ++i;
         }
     }
-    if (i < f.size() && f[i] == '}') {
+    if ((i < f.size()) && (f[i] == '}')) {
         ++i;
     }
     return i;
@@ -151,9 +152,9 @@ consteval std::size_t field_bound(Spec sp, ArgInfo a)
         // must include it or the most-negative values silently truncate.
         std::size_t const sign = a.is_signed ? 1 : 0;
         std::size_t natural = 0;
-        if (t == 'x' || t == 'X') {
+        if ((t == 'x') || (t == 'X')) {
             natural = 2 * a.size + sign;
-        } else if (t == 'b' || t == 'B') {
+        } else if ((t == 'b') || (t == 'B')) {
             natural = 8 * a.size + sign;
         } else {  // 'd' or default
             natural = max_decimal_digits(a.size) + sign;
@@ -161,13 +162,13 @@ consteval std::size_t field_bound(Spec sp, ArgInfo a)
         return natural > sp.width ? natural : sp.width;
     }
     if (a.kind == ArgKind::bounded_string) {
-        if (t != '\0' && t != 's') {
+        if ((t != '\0') && (t != 's')) {
             fail("statusbar::fmt: numeric spec used with a string argument");
         }
         return a.str_bound > sp.width ? a.str_bound : sp.width;
     }
     if (a.kind == ArgKind::character) {
-        if (t != '\0' && t != 's') {
+        if ((t != '\0') && (t != 's')) {
             fail("statusbar::fmt: numeric spec used with a char argument");
         }
         return sp.width > 1 ? sp.width : 1;
@@ -179,7 +180,7 @@ consteval std::size_t field_bound(Spec sp, ArgInfo a)
 /// consteval: validate Fmt against Args and return the exact worst-case length.
 template <literal Fmt, typename... Args>
 consteval std::size_t worst_case()
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     std::string_view const f = Fmt.view();
     constexpr std::size_t NA = sizeof...(Args);
     std::array<ArgInfo, NA == 0 ? 1 : NA> info{};
@@ -193,8 +194,8 @@ consteval std::size_t worst_case()
     std::size_t i = 0;
     while (i < f.size()) {
         char const c = f[i];
-        if (c == '{') {
-            if (i + 1 < f.size() && f[i + 1] == '{') {
+        if (c == '{') {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+            if (((i + 1) < f.size()) && (f[i + 1] == '{')) {
                 total += 1;
                 i += 2;
                 continue;
@@ -204,14 +205,14 @@ consteval std::size_t worst_case()
             }
             Spec sp;
             std::size_t const j = parse_field(f, i, sp);
-            if (j == 0 || f[j - 1] != '}') {
+            if ((j == 0) || (f[j - 1] != '}')) {
                 fail("statusbar::fmt: missing '}' in field");
             }
             total += field_bound(sp, info[ai]);
             ++ai;
             i = j;
         } else if (c == '}') {
-            if (i + 1 < f.size() && f[i + 1] == '}') {
+            if (((i + 1) < f.size()) && (f[i + 1] == '}')) {
                 total += 1;
                 i += 2;
                 continue;

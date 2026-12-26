@@ -192,12 +192,12 @@ TEST(mem_pools, a_pool_ptr_is_empty_when_no_class_has_room)
 
 // What a block's handle must not allow, checked when compiled: a second
 // owner, and the bytes of a handle that is about to go.
-static_assert(!std::is_copy_constructible_v<PoolBlock> && !std::is_copy_assignable_v<PoolBlock>);
+static_assert((!std::is_copy_constructible_v<PoolBlock>) && (!std::is_copy_assignable_v<PoolBlock>));
 static_assert(std::is_nothrow_move_constructible_v<PoolBlock> && std::is_nothrow_move_assignable_v<PoolBlock>);
 template <typename Handle>
 concept GivesBytes = requires(Handle&& handle) { std::forward<Handle>(handle).bytes(); };
 static_assert(GivesBytes<PoolBlock&> && GivesBytes<PoolBlock const&>);
-static_assert(!GivesBytes<PoolBlock> && !GivesBytes<PoolBlock const>);
+static_assert((!GivesBytes<PoolBlock>) && (!GivesBytes<PoolBlock const>));
 static_assert(std::is_same_v<decltype(std::declval<PoolBlock const&>().bytes()), std::span<uint8_t const>>);
 
 TEST(mem_pools, a_blocks_bytes_are_the_size_asked_for)

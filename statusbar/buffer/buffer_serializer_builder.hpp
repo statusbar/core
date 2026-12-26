@@ -116,7 +116,7 @@ class BufferSerializerBuilder
         requires traits::WireValue<T>
     auto append_unchecked(T const& value) noexcept -> BufferSerializerBuilder&
     {
-        if (!error_) {
+        if (!error_) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
             auto const required_size = protocol::serialized_size(value);
 
             // Caller's contract per the doc comment is to ensure there is room.
@@ -125,7 +125,7 @@ class BufferSerializerBuilder
             // the caller violates the precondition. Take the subspan directly
             // and assert.
             auto const space = destination_buffer_.available_space();
-            STATUSBAR_ASSERT(required_size <= space && "append_unchecked: insufficient space");
+            STATUSBAR_ASSERT((required_size <= space) && "append_unchecked: insufficient space");
             auto const available_span = destination_buffer_.total_buffer_span().subspan(destination_buffer_.size(), required_size);
             using protocol::store_unchecked;
             auto const bytes_written = store_unchecked(available_span, value);
@@ -185,7 +185,7 @@ class BufferSerializerBuilder
     ///
     auto fail(std::error_code const error) noexcept -> BufferSerializerBuilder&
     {
-        if (!error_ && error) {
+        if ((!error_) && error) {
             error_ = error;
         }
         return *this;

@@ -115,7 +115,7 @@ struct RingParams
 /// request, and ring_params() reports it the same way.
 [[nodiscard]] constexpr auto has_rings(RingParams const& params) noexcept -> bool
 {
-    return params.rx_max > 0 || params.tx_max > 0;
+    return (params.rx_max > 0) || (params.tx_max > 0);
 }
 
 /// The interface's ring sizes. Needs no privilege.

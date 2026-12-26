@@ -89,8 +89,8 @@ using Op = tc::TcRecorder::Operation;
 [[nodiscard]] auto removes_our_root_at(tc::TcRecorder const& recorder, std::size_t const index) -> bool
 {
     auto const requests = recorder.requests();
-    return index < requests.size() && requests[index].operation == Op::remove &&
-        requests[index].handle == tc::make_handle(MAJOR, 0) && requests[index].parent == tc::ROOT;
+    return (index < requests.size()) && (requests[index].operation == Op::remove) &&
+        (requests[index].handle == tc::make_handle(MAJOR, 0)) && (requests[index].parent == tc::ROOT);
 }
 
 }  // namespace
@@ -293,7 +293,7 @@ TEST(tc_launch_time, the_classes_are_in_queue_order_either_way_round)
             continue;
         }
         for (std::uint8_t tc_index = 1; tc_index < root->num_tc; ++tc_index) {
-            EXPECT_TRUE(root->offset[tc_index] >= root->offset[tc_index - 1] + root->count[tc_index - 1]);
+            EXPECT_TRUE(root->offset[tc_index] >= (root->offset[tc_index - 1] + root->count[tc_index - 1]));
         }
     }
 }

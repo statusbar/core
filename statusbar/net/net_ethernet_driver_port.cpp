@@ -43,7 +43,7 @@ auto EthernetDriverPort::operator=(EthernetDriverPort&& other) noexcept -> Ether
 auto EthernetDriverPort::open(EthernetDriverPortConfig const& config) noexcept -> Status
 {
     close();
-    if (!registered.send || !registered.take) {
+    if ((!registered.send) || (!registered.take)) {
         return failure(NetError::not_connected);
     }
     driver_ = registered;
@@ -73,7 +73,7 @@ auto EthernetDriverPort::tx_start(int64_t const /*launch_time_ns*/) noexcept -> 
 
 auto EthernetDriverPort::tx_commit(uint64_t const handle, size_t const frame_length) noexcept -> Status
 {
-    if (handle != 0 || !tx_out_.load(std::memory_order_relaxed)) {
+    if ((handle != 0) || (!tx_out_.load(std::memory_order_relaxed))) {
         return failure(NetError::invalid_handle);
     }
     Status const sent = send_lent(frame_length);
@@ -93,7 +93,7 @@ auto EthernetDriverPort::send_lent(size_t const frame_length) noexcept -> Status
 
 auto EthernetDriverPort::tx_cancel(uint64_t const handle) noexcept -> Status
 {
-    if (handle != 0 || !tx_out_.load(std::memory_order_relaxed)) {
+    if ((handle != 0) || (!tx_out_.load(std::memory_order_relaxed))) {
         return failure(NetError::invalid_handle);
     }
     tx_out_.store(false, std::memory_order_release);
@@ -129,7 +129,7 @@ auto EthernetDriverPort::lend_received(DriverFrame const& frame, RxTimePoint con
 
 auto EthernetDriverPort::rx_release(uint64_t const handle) noexcept -> Status
 {
-    if (handle != 0 || !rx_out_) {
+    if ((handle != 0) || (!rx_out_)) {
         return failure(NetError::invalid_handle);
     }
     rx_out_ = false;

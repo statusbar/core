@@ -57,11 +57,11 @@ consteval auto find_nttp_value_end(std::string_view name, size_t start) -> size_
     auto end_semi = name.find(';', start);
     auto end_bracket = name.rfind(']');
     auto end = std::string_view::npos;
-    if (end_semi != std::string_view::npos && end_semi > start) {
+    if ((end_semi != std::string_view::npos) && (end_semi > start)) {
         end = end_semi;
     }
-    if (end_bracket != std::string_view::npos && end_bracket > start) {
-        if (end == std::string_view::npos || end_bracket < end) {
+    if ((end_bracket != std::string_view::npos) && (end_bracket > start)) {
+        if ((end == std::string_view::npos) || (end_bracket < end)) {
             end = end_bracket;
         }
     }
@@ -103,7 +103,7 @@ constexpr auto view_of(std::array<char, Size> const& chars) noexcept -> std::str
 /// Handles both Clang ("[... Value = Foo::Bar]") and GCC ("[... V = Foo::Bar; ...]") formats.
 template <auto Value>
 consteval auto enum_name_impl() -> std::string_view
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     std::string_view const name = std::source_location::current().function_name();
     auto start = name.find("= ");
     if (start == std::string_view::npos) {
@@ -111,7 +111,7 @@ consteval auto enum_name_impl() -> std::string_view
     }
     start += 2;
     auto end = find_nttp_value_end(name, start);
-    if (end == std::string_view::npos || end <= start) {
+    if ((end == std::string_view::npos) || (end <= start)) {
         return "UNKNOWN";
     }
     return extract_name(name.substr(start, end - start));
@@ -128,7 +128,7 @@ constexpr std::string_view enum_name = view_of(enum_name_chars<Value>);
 /// Implementation for type_name - extracts type name from source_location
 template <typename T>
 consteval auto type_name_impl() -> std::string_view
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     std::string_view const name = std::source_location::current().function_name();
     auto start = name.find("= ");
     if (start == std::string_view::npos) {
@@ -136,7 +136,7 @@ consteval auto type_name_impl() -> std::string_view
     }
     start += 2;
     auto end = find_nttp_value_end(name, start);
-    if (end == std::string_view::npos || end <= start) {
+    if ((end == std::string_view::npos) || (end <= start)) {
         return "UNKNOWN";
     }
     return extract_name(name.substr(start, end - start));
@@ -153,7 +153,7 @@ constexpr std::string_view type_name = view_of(type_name_chars<T>);
 /// Implementation for function_name - extracts function pointer name from source_location
 template <auto FnPtr>
 consteval auto function_name_impl() -> std::string_view
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     std::string_view const name = std::source_location::current().function_name();
     auto start = name.find("= ");
     if (start == std::string_view::npos) {
@@ -161,11 +161,11 @@ consteval auto function_name_impl() -> std::string_view
     }
     start += 2;
     auto end = find_nttp_value_end(name, start);
-    if (end == std::string_view::npos || end <= start) {
+    if ((end == std::string_view::npos) || (end <= start)) {
         return "";
     }
     std::string_view full = name.substr(start, end - start);
-    if (!full.empty() && full[0] == '&') {
+    if ((!full.empty()) && (full[0] == '&')) {
         full = full.substr(1);
     }
     return extract_name(full);
@@ -210,7 +210,7 @@ struct FixedString
     constexpr void append(std::string_view sv) noexcept
     {
         for (char const c : sv) {
-            if (len < Capacity - 1) {
+            if (len < (Capacity - 1)) {
                 data[len++] = c;
             }
         }
@@ -218,7 +218,7 @@ struct FixedString
 
     constexpr void append(char c) noexcept
     {
-        if (len < Capacity - 1) {
+        if (len < (Capacity - 1)) {
             data[len++] = c;
         }
     }

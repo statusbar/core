@@ -19,7 +19,7 @@ constexpr uint32_t ALL_BITS = ~uint32_t{0};
 
 [[nodiscard]] constexpr auto power_of_two(size_t const value) noexcept -> bool
 {
-    return value != 0 && (value & (value - 1)) == 0;
+    return (value != 0) && ((value & (value - 1)) == 0);
 }
 
 [[nodiscard]] constexpr auto round_up(size_t const value, size_t const step) noexcept -> size_t
@@ -72,7 +72,7 @@ PoolClass::PoolClass(
 auto PoolClass::layout_of(
     std::span<uint8_t> const storage, size_t const block_size, size_t const alignment, size_t const most_blocks) noexcept -> Layout
 {
-    if (block_size == 0 || !power_of_two(alignment)) {
+    if ((block_size == 0) || (!power_of_two(alignment))) {
         return {};
     }
     size_t const stride = round_up(block_size, alignment);
@@ -102,7 +102,7 @@ auto PoolClass::owns(void const* const p) const noexcept -> bool
     auto const* const at = static_cast<uint8_t const*>(p);
     uint8_t const* const first = base_;
     uint8_t const* const end = base_ + (count_ * stride_);
-    return valid() && !std::less<>{}(at, first) && std::less<>{}(at, end);
+    return valid() && (!std::less<>{}(at, first)) && std::less<>{}(at, end);
 }
 
 auto PoolClass::take_in_word(size_t const word) noexcept -> uint8_t*
@@ -152,7 +152,7 @@ auto PoolClass::block_index(void const* const p) const noexcept -> std::optional
         return std::nullopt;
     }
     auto const offset = static_cast<size_t>(static_cast<uint8_t const*>(p) - base_);  // owns() put p inside
-    if (offset % stride_ != 0) {
+    if ((offset % stride_) != 0) {
         return std::nullopt;
     }
     return offset / stride_;
@@ -190,8 +190,8 @@ Pools::Pools(std::span<PoolClass* const> const classes, std::pmr::memory_resourc
 
 auto Pools::valid() const noexcept -> bool
 {
-    bool const all_valid = std::ranges::all_of(classes_, [](PoolClass const* c) { return c != nullptr && c->valid(); });
-    return all_valid && !classes_.empty() &&
+    bool const all_valid = std::ranges::all_of(classes_, [](PoolClass const* c) { return (c != nullptr) && c->valid(); });
+    return all_valid && (!classes_.empty()) &&
         std::ranges::is_sorted(classes_, {}, [](PoolClass const* c) { return c->block_size(); });
 }
 
@@ -199,7 +199,7 @@ auto Pools::try_allocate(size_t const size, size_t const alignment) noexcept -> 
 {
     bool spill = false;
     for (PoolClass* const c : classes_) {
-        if (c->block_size() < size || c->alignment() < alignment) {
+        if ((c->block_size() < size) || (c->alignment() < alignment)) {
             continue;
         }
         uint8_t* const block = c->try_allocate(spill);

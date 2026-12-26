@@ -48,7 +48,7 @@ auto handle_completion(Config const& config, args::ArgumentSpecs const& specs, s
 
 auto handled_builtin_command(Status const& status) -> bool
 {
-    return !status && status.error() == make_error_code(ConfigError::builtin_handled);
+    return (!status) && (status.error() == make_error_code(ConfigError::builtin_handled));
 }
 
 auto default_config_path(std::string_view program_name) -> std::string
@@ -57,12 +57,12 @@ auto default_config_path(std::string_view program_name) -> std::string
         return {};
     }
 
-    if (char const* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0') {
+    if (char const* xdg = std::getenv("XDG_CONFIG_HOME"); (xdg != nullptr) && (*xdg != '\0')) {
         return std::format("{}/{}/config.toml", xdg, program_name);
     }
 
     char const* home = std::getenv("HOME");
-    if (home == nullptr || *home == '\0') {
+    if ((home == nullptr) || (*home == '\0')) {
         return {};
     }
     return std::format("{}/.config/{}/config.toml", home, program_name);
@@ -130,19 +130,19 @@ auto scan_config_file_args(int argc, char* argv[]) -> ConfigFileOptions
     ConfigFileOptions opts;
     for (int i = 1; i < argc; ++i) {
         std::string_view const arg{argv[i]};
-        if (arg == "--no-default-config" || arg == "--no-default-config=true") {
+        if ((arg == "--no-default-config") || (arg == "--no-default-config=true")) {
             opts.skip_default_config = true;
         } else if (arg.starts_with("--config-load=")) {
             opts.load_files.emplace_back(arg.substr(14));
-        } else if (arg == "--config-load" && i + 1 < argc) {
+        } else if ((arg == "--config-load") && ((i + 1) < argc)) {
             opts.load_files.emplace_back(argv[++i]);
         } else if (arg.starts_with("--config-save=")) {
             opts.save_file = std::string{arg.substr(14)};
-        } else if (arg == "--config-save" && i + 1 < argc) {
+        } else if ((arg == "--config-save") && ((i + 1) < argc)) {
             opts.save_file = argv[++i];
         } else if (arg.starts_with("--config-full-save=")) {
             opts.full_save_file = std::string{arg.substr(19)};
-        } else if (arg == "--config-full-save" && i + 1 < argc) {
+        } else if ((arg == "--config-full-save") && ((i + 1) < argc)) {
             opts.full_save_file = argv[++i];
         }
     }
@@ -151,7 +151,7 @@ auto scan_config_file_args(int argc, char* argv[]) -> ConfigFileOptions
 
 auto load_config_files(Config& config, std::string_view program_name, ConfigFileOptions const& opts) -> Status
 {
-    if (!opts.skip_default_config && !program_name.empty()) {
+    if ((!opts.skip_default_config) && (!program_name.empty())) {
         auto default_path = default_config_path(program_name);
         if (!default_path.empty()) {
             auto status = config.load_file_if_exists(default_path);
@@ -187,7 +187,7 @@ auto cli_arg_key(std::string_view arg) -> std::string_view
     if (arg.starts_with("--")) {
         return arg.substr(2);
     }
-    if (arg.starts_with("-") && arg.size() > 1 && std::isdigit(static_cast<unsigned char>(arg[1])) == 0) {
+    if (arg.starts_with("-") && (arg.size() > 1) && (std::isdigit(static_cast<unsigned char>(arg[1])) == 0)) {
         return arg.substr(1);
     }
     return {};
@@ -198,7 +198,7 @@ auto cli_arg_key(std::string_view arg) -> std::string_view
 auto validate_cli_args(int argc, char* argv[], args::ArgumentSpecs const& specs) -> Status
 {
     std::vector<std::string> unknown_cli_args;
-    for (int i = 1; i < argc; ++i) {
+    for (int i = 1; i < argc; ++i) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         std::string_view const raw{argv[i]};
         auto const arg = cli_arg_key(raw);
         if (arg.empty()) {
@@ -209,15 +209,15 @@ auto validate_cli_args(int argc, char* argv[], args::ArgumentSpecs const& specs)
         std::string const key = eq != std::string_view::npos ? std::string{arg.substr(0, eq)} : std::string{arg};
 
         // "config" is handled specially by Config::apply_cli_overrides.
-        if (key != "config" && !specs.is_known(key)) {
+        if ((key != "config") && (!specs.is_known(key))) {
             unknown_cli_args.push_back(key);
         }
 
         // --key value (not --key=value): skip the following value token so
         // we don't misread it as another option.
-        if (eq == std::string_view::npos && i + 1 < argc) {
+        if ((eq == std::string_view::npos) && ((i + 1) < argc)) {
             std::string_view const next{argv[i + 1]};
-            if (!next.starts_with("-") || (next.size() > 1 && std::isdigit(static_cast<unsigned char>(next[1])) != 0)) {
+            if ((!next.starts_with("-")) || ((next.size() > 1) && (std::isdigit(static_cast<unsigned char>(next[1])) != 0))) {
                 ++i;
             }
         }

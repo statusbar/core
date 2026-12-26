@@ -211,7 +211,7 @@ TEST(clock_reads, the_utc_read_is_the_system_clock)
     // time daemon does to the clock between the two reads.
     auto const chrono_now = std::chrono::duration_cast<Nanoseconds>(std::chrono::system_clock::now().time_since_epoch());
     Nanoseconds const apart = now.time_since_epoch() - chrono_now;
-    EXPECT_TRUE(apart > -std::chrono::minutes{1} && apart < std::chrono::minutes{1});
+    EXPECT_TRUE((apart > -std::chrono::minutes{1}) && (apart < std::chrono::minutes{1}));
     // TAI is 37 s ahead, exactly.
     EXPECT_EQ((to_tai(now).time_since_epoch() - now.time_since_epoch()).count(), int64_t{37'000'000'000});
 }
@@ -421,7 +421,7 @@ TEST(clock_quality, growth_saturates_and_never_wraps)
 
     constexpr ClockQuality nearly{
         .synced_at = raw_s(0), .bound_at_sync = UNBOUNDED_ACCURACY - Nanoseconds{10}, .drift_bound_ppb = 1};
-    static_assert(nearly.uncertainty(raw_s(5)) == UNBOUNDED_ACCURACY - Nanoseconds{5});
+    static_assert(nearly.uncertainty(raw_s(5)) == (UNBOUNDED_ACCURACY - Nanoseconds{5}));
     static_assert(nearly.uncertainty(raw_s(60)) == UNBOUNDED_ACCURACY);
 
     // Grown to the ceiling, it is inside no limit, not even the widest one.
@@ -441,7 +441,7 @@ TEST(clock_quality, a_further_step_widens_the_bound)
     constexpr auto wider = SYNCED.widened_by(Nanoseconds{500});
     static_assert(wider.bound_at_sync == Nanoseconds{2'500});
     static_assert(wider.uncertainty(raw_s(130)) == Nanoseconds{32'500});
-    static_assert(wider.epoch == SYNCED.epoch && wider.synced_at == SYNCED.synced_at);
+    static_assert((wider.epoch == SYNCED.epoch) && (wider.synced_at == SYNCED.synced_at));
     // A step cannot make a clock better, or give a bound to one that has none.
     static_assert(SYNCED.widened_by(Nanoseconds{-500}) == SYNCED);
     static_assert(!ClockQuality{}.widened_by(Nanoseconds{500}).is_bounded());
@@ -486,10 +486,10 @@ TEST(bounded_time, says_which_timeline_it_is_on)
 {
     // A time made without one is on timeline 0, as before there were any.
     constexpr BoundedTime<GptpClock0> plain{.time = GptpClock0::from_ns(5), .accuracy = Nanoseconds{40}};
-    static_assert(plain.epoch == 0 && BoundedTime<GptpClock0>{}.epoch == 0);
+    static_assert((plain.epoch == 0) && (BoundedTime<GptpClock0>{}.epoch == 0));
 
     constexpr BoundedTime<GptpClock0> later{.time = GptpClock0::from_ns(5), .accuracy = Nanoseconds{40}, .epoch = 3};
-    static_assert(later.epoch == 3 && later.within(Nanoseconds{40}));
+    static_assert((later.epoch == 3) && later.within(Nanoseconds{40}));
     // The same count on another timeline is another time.
     static_assert(!(plain == later));
 }

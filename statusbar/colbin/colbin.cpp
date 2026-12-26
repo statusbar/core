@@ -147,7 +147,7 @@ auto serialize_schema(std::span<ColumnSpec const> cols) -> std::string
 
 static auto trim_trailing_newline(std::string_view s) noexcept -> std::string_view
 {
-    if (!s.empty() && s.back() == '\n') {
+    if ((!s.empty()) && (s.back() == '\n')) {
         s.remove_suffix(1);
     }
     return s;
@@ -159,12 +159,12 @@ static auto is_valid_name(std::string_view name) noexcept -> bool
         return false;
     }
     char const c0 = name.front();
-    if ((c0 < 'A' || c0 > 'Z') && (c0 < 'a' || c0 > 'z') && c0 != '_') {
+    if (((c0 < 'A') || (c0 > 'Z')) && ((c0 < 'a') || (c0 > 'z')) && (c0 != '_')) {
         return false;
     }
     for (char const c : name.substr(1)) {
-        bool const alnum = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-        if (!alnum && c != '_') {
+        bool const alnum = ((c >= '0') && (c <= '9')) || ((c >= 'A') && (c <= 'Z')) || ((c >= 'a') && (c <= 'z'));
+        if ((!alnum) && (c != '_')) {
             return false;
         }
     }

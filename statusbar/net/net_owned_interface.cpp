@@ -30,7 +30,7 @@ constexpr uint16_t TPID_8021Q = 0x8100;
 /// tag when it has one.
 [[nodiscard]] auto payload_offset(std::span<uint8_t const> const frame) noexcept -> size_t
 {
-    bool const tagged = frame.size() >= HEADER_OCTETS + TAG_OCTETS && doublet_at(frame, 12) == TPID_8021Q;
+    bool const tagged = (frame.size() >= (HEADER_OCTETS + TAG_OCTETS)) && (doublet_at(frame, 12) == TPID_8021Q);
     return tagged ? HEADER_OCTETS + TAG_OCTETS : HEADER_OCTETS;
 }
 
@@ -60,13 +60,13 @@ auto OwnedInterface::address() const noexcept -> ieee::Eui48 const&
 
 auto OwnedInterface::find(int const fd) noexcept -> Context*
 {
-    auto const found = std::ranges::find_if(contexts_, [fd](Context const& c) { return c.open && c.fd == fd; });
+    auto const found = std::ranges::find_if(contexts_, [fd](Context const& c) { return c.open && (c.fd == fd); });
     return found != contexts_.end() ? &*found : nullptr;
 }
 
 auto OwnedInterface::find(int const fd) const noexcept -> Context const*
 {
-    auto const found = std::ranges::find_if(contexts_, [fd](Context const& c) { return c.open && c.fd == fd; });
+    auto const found = std::ranges::find_if(contexts_, [fd](Context const& c) { return c.open && (c.fd == fd); });
     return found != contexts_.end() ? &*found : nullptr;
 }
 
@@ -79,7 +79,7 @@ auto OwnedInterface::free_context() noexcept -> Context*
 auto OwnedInterface::open(uint16_t const ethertype, bool const transmit_only) noexcept -> StatusValue<int>
 {
     Context* const c = free_context();
-    if (!configured() || c == nullptr) {
+    if ((!configured()) || (c == nullptr)) {
         return failure(configured() ? NetError::handler_limit_reached : NetError::not_connected);
     }
     auto const fd = config_->open_signal();
@@ -103,7 +103,7 @@ void OwnedInterface::close(int const fd) noexcept
 auto OwnedInterface::set_subtypes(int const fd, std::span<uint8_t const> const subtypes) noexcept -> Status
 {
     Context* const c = find(fd);
-    if (c == nullptr || !c->receiving || subtypes.empty() || subtypes.size() > MAX_SUBTYPES) {
+    if ((c == nullptr) || (!c->receiving) || subtypes.empty() || (subtypes.size() > MAX_SUBTYPES)) {
         return failure(c == nullptr ? NetError::not_connected : NetError::invalid_argument);
     }
     std::ranges::copy(subtypes, c->subtypes.begin());
@@ -115,17 +115,17 @@ auto OwnedInterface::set_subtypes(int const fd, std::span<uint8_t const> const s
 
 auto OwnedInterface::wants(Context const& c, uint16_t const ethertype, std::optional<uint8_t> const subtype) noexcept -> bool
 {
-    if (!c.open || !c.receiving || c.ethertype != ethertype) {
+    if ((!c.open) || (!c.receiving) || (c.ethertype != ethertype)) {
         return false;
     }
     auto const listed = std::span{c.subtypes}.first(c.subtype_count);
-    return c.subtype_count == 0 || (subtype && std::ranges::find(listed, *subtype) != listed.end());
+    return (c.subtype_count == 0) || (subtype && (std::ranges::find(listed, *subtype) != listed.end()));
 }
 
 auto OwnedInterface::wanting(uint16_t const ethertype, std::optional<uint8_t> const subtype) const noexcept -> size_t
 {
     return static_cast<size_t>(
-        std::ranges::count_if(contexts_, [&](Context const& c) { return wants(c, ethertype, subtype) && c.count < QUEUE; }));
+        std::ranges::count_if(contexts_, [&](Context const& c) { return wants(c, ethertype, subtype) && (c.count < QUEUE); }));
 }
 
 auto OwnedInterface::free_frame() noexcept -> std::optional<uint8_t>
@@ -139,7 +139,7 @@ auto OwnedInterface::free_frame() noexcept -> std::optional<uint8_t>
 
 auto OwnedInterface::deliver(std::span<uint8_t const> const frame) noexcept -> size_t
 {
-    if (frame.size() < HEADER_OCTETS || frame.size() > FRAME_OCTETS || !wanted(frame)) {
+    if ((frame.size() < HEADER_OCTETS) || (frame.size() > FRAME_OCTETS) || (!wanted(frame))) {
         return 0;
     }
     mem::PoolBlock block = block_for(frame.size());
@@ -151,8 +151,8 @@ auto OwnedInterface::deliver(std::span<uint8_t const> const frame) noexcept -> s
 
 auto OwnedInterface::deliver(mem::PoolBlock frame) noexcept -> size_t
 {
-    bool const fits = frame.size() >= HEADER_OCTETS && frame.size() <= FRAME_OCTETS;
-    if (!fits || !wanted(frame.bytes())) {
+    bool const fits = (frame.size() >= HEADER_OCTETS) && (frame.size() <= FRAME_OCTETS);
+    if ((!fits) || (!wanted(frame.bytes()))) {
         return 0;
     }
     return hold(std::move(frame));
@@ -188,7 +188,7 @@ void OwnedInterface::note_unwanted(uint16_t const ethertype, std::optional<uint8
 auto OwnedInterface::store(mem::PoolBlock block) noexcept -> std::optional<uint8_t>
 {
     auto const slot = free_frame();
-    if (!block || !slot) {
+    if ((!block) || (!slot)) {
         ++counters_.pool_full;
         return std::nullopt;
     }
@@ -238,7 +238,7 @@ auto OwnedInterface::oldest(int const fd) const noexcept -> StatusValue<std::opt
 void OwnedInterface::pop(int const fd) noexcept
 {
     Context* const c = find(fd);
-    if (c != nullptr && c->count > 0) {
+    if ((c != nullptr) && (c->count > 0)) {
         pop(*c);
     }
 }
@@ -246,7 +246,7 @@ void OwnedInterface::pop(int const fd) noexcept
 auto OwnedInterface::take(int const fd, std::span<uint8_t> const into) noexcept -> StatusValue<std::optional<size_t>>
 {
     auto const frame = oldest(fd);
-    if (!frame || !*frame) {
+    if ((!frame) || (!*frame)) {
         return frame.transform([](auto const&) { return std::optional<size_t>{}; });
     }
     size_t const length = std::min((*frame)->size(), into.size());
@@ -301,7 +301,7 @@ auto OwnedInterface::frames_held() const noexcept -> size_t
 
 auto OwnedInterface::block_for(size_t const length) const noexcept -> mem::PoolBlock
 {
-    return config_ && config_->frames != nullptr ? mem::PoolBlock::allocate(*config_->frames, length) : mem::PoolBlock{};
+    return config_ && (config_->frames != nullptr) ? mem::PoolBlock::allocate(*config_->frames, length) : mem::PoolBlock{};
 }
 
 auto OwnedInterface::send(mem::PoolBlock frame) noexcept -> Status

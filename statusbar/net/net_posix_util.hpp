@@ -145,14 +145,15 @@ inline auto name_ifreq(ifreq& ifr, std::string_view const iface) noexcept -> voi
 [[nodiscard]] constexpr auto valid_interface_name(std::string_view const name) noexcept -> bool
 {
     constexpr size_t MaxNameLength = 15;  // IFNAMSIZ - 1
-    if (name.empty() || name.size() > MaxNameLength) {
+    if (name.empty() || (name.size() > MaxNameLength)) {
         return false;
     }
-    if (name == "." || name == "..") {
+    if ((name == ".") || (name == "..")) {
         return false;
     }
     for (char const c : name) {
-        if (c == '/' || c == ':' || c == '\0' || c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r') {
+        if ((c == '/') || (c == ':') || (c == '\0') || (c == ' ') || (c == '\t') || (c == '\n') || (c == '\v') || (c == '\f') ||
+            (c == '\r')) {
             return false;
         }
     }
@@ -163,7 +164,7 @@ inline auto name_ifreq(ifreq& ifr, std::string_view const iface) noexcept -> voi
 
 [[nodiscard]] inline auto ifreq_ioctl(std::string_view const iface, unsigned long const request, ifreq& ifr) noexcept -> Status
 {
-    if (iface.empty() || iface.size() >= IFNAMSIZ) {
+    if (iface.empty() || (iface.size() >= IFNAMSIZ)) {
         return failure(std::make_error_code(std::errc::no_such_device));
     }
     int const sock = detail::ioctl_socket();
@@ -236,8 +237,8 @@ template <typename Payload>
 /// any failure (interface name out of range, getifaddrs failure, no
 /// matching AF_LINK entry, non-Ethernet sdl_alen).
 [[nodiscard]] inline auto read_interface_mac(std::string_view iface) noexcept -> std::optional<ieee::Eui48>
-{
-    if (iface.empty() || iface.size() >= IFNAMSIZ) {
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    if (iface.empty() || (iface.size() >= IFNAMSIZ)) {
         return std::nullopt;
     }
     char ifname_buf[IFNAMSIZ]{};
@@ -248,8 +249,9 @@ template <typename Payload>
         return std::nullopt;
     }
     std::optional<ieee::Eui48> result;
-    for (ifaddrs const* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
-        if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_LINK) {
+    for (ifaddrs const* ifa = ifaddr; ifa != nullptr;
+         ifa = ifa->ifa_next) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+        if ((ifa->ifa_addr == nullptr) || (ifa->ifa_addr->sa_family != AF_LINK)) {
             continue;
         }
         if (std::strncmp(ifa->ifa_name, ifname_buf, IFNAMSIZ) != 0) {

@@ -172,7 +172,7 @@ TEST(xdp_config, the_default_umem_frame_holds_a_whole_frame_after_the_kernels_he
     constexpr size_t LARGEST_FRAME = 1522;   // 1500-octet MTU, VLAN tagged, FCS
     XdpConfig const config{.interface_name = "eth0"};
     size_t const usable = config.umem_frame_size - config.umem_headroom - XDP_HEADROOM;
-    EXPECT_TRUE(usable / RX_BUFFER_UNIT * RX_BUFFER_UNIT >= LARGEST_FRAME);
+    EXPECT_TRUE((usable / RX_BUFFER_UNIT * RX_BUFFER_UNIT) >= LARGEST_FRAME);
 }
 
 // The kernel's own rules for a UMEM's geometry (net/xdp/xdp_umem.c,
@@ -619,7 +619,7 @@ TEST(xdp_tx_reserve, neither_side_is_starved_at_any_umem_size)
         auto const fillable = detail::fillable_frames(frames, reserve);
         EXPECT_TRUE(reserve > 0);   // transmit can always get a frame
         EXPECT_TRUE(fillable > 0);  // and receive is never shut out for it
-        EXPECT_TRUE(reserve + fillable == frames);
+        EXPECT_TRUE((reserve + fillable) == frames);
     }
 }
 
@@ -1320,7 +1320,7 @@ TEST(xdp_pinnable, a_path_in_a_mounted_bpffs_is_accepted_without_privilege)
         EXPECT_TRUE(status.error() == XdpError::bpffs_not_mounted);
     }
     // Nothing was created on the way through.
-    EXPECT_TRUE(::access(path.c_str(), F_OK) != 0 || getuid() == 0);
+    EXPECT_TRUE((::access(path.c_str(), F_OK) != 0) || (getuid() == 0));
 }
 
 TEST(xdp_owner, a_path_that_could_not_hold_a_pin_is_refused)
@@ -1343,7 +1343,8 @@ namespace {
 auto bpffs_is_mounted() -> bool
 {
     struct statfs fs{};
-    return ::statfs("/sys/fs/bpf", &fs) == 0 && static_cast<unsigned long>(fs.f_type) == static_cast<unsigned long>(BPF_FS_MAGIC);
+    return (::statfs("/sys/fs/bpf", &fs) == 0) &&
+        (static_cast<unsigned long>(fs.f_type) == static_cast<unsigned long>(BPF_FS_MAGIC));
 }
 
 }  // namespace
@@ -1361,7 +1362,7 @@ TEST(xdp_owner, an_empty_pin_directory_is_claimed_by_nobody)
     auto const path = XdpProgram::pin_path_for("statusbar-none");
     EXPECT_FALSE(path.empty());
     auto const owner = XdpProgram::owner(path);
-    if (getuid() == 0 && bpffs_is_mounted()) {
+    if ((getuid() == 0) && bpffs_is_mounted()) {
         EXPECT_TRUE(owner.has_value());
         if (owner) {
             EXPECT_TRUE(*owner == XdpPinOwner::none);

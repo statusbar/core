@@ -155,7 +155,7 @@ class SocketAddress
     [[nodiscard]] auto family() const noexcept -> int { return storage_.ss_family; }
 
     /// Check if the address is valid (has been set)
-    [[nodiscard]] auto valid() const noexcept -> bool { return length_ > 0 && storage_.ss_family != AF_UNSPEC; }
+    [[nodiscard]] auto valid() const noexcept -> bool { return (length_ > 0) && (storage_.ss_family != AF_UNSPEC); }
 
     /// Get the port number (host byte order)
     [[nodiscard]] auto port() const noexcept -> uint16_t

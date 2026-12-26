@@ -58,7 +58,7 @@ template <typename T>
     }
     for (auto const& v : values) {
         for (auto& e : result.entries) {
-            if (v >= e.low && v < e.high) {
+            if ((v >= e.low) && (v < e.high)) {
                 e.count++;
                 result.total_count++;
                 break;

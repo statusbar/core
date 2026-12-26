@@ -73,11 +73,11 @@ TEST(stats_analyze, known_dataset)
     auto s = analyze(std::move(measurements));
     EXPECT_EQ(s.sample_count, 8);
     EXPECT_EQ(s.mean, 5.0);
-    EXPECT_TRUE(s.stddev > 1.9 && s.stddev < 2.1);
+    EXPECT_TRUE((s.stddev > 1.9) && (s.stddev < 2.1));
     EXPECT_EQ(s.min, 2.0);
     EXPECT_EQ(s.max, 9.0);
     // median of [2,4,4,4,5,5,7,9] = (4+5)/2 = 4.5
-    EXPECT_TRUE(s.median > 4.4 && s.median < 4.6);
+    EXPECT_TRUE((s.median > 4.4) && (s.median < 4.6));
 }
 
 TEST(stats_analyze, percentiles_large_dataset)

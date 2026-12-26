@@ -190,7 +190,7 @@ inline auto emit_subtype_filter(
     std::span<std::uint8_t const> subtypes,
     std::uint32_t pass_length = PASS_WHOLE_FRAME) noexcept -> StatusValue<std::size_t>
 {
-    if (subtypes.empty() || subtypes.size() > MAX_SUBTYPES) {
+    if (subtypes.empty() || (subtypes.size() > MAX_SUBTYPES)) {
         return failure(NetError::invalid_argument);
     }
 

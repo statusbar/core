@@ -70,7 +70,7 @@ constexpr auto expected_tagged(std::uint8_t subtype) -> Expected
 constexpr auto expected_for(std::size_t index) -> Expected
 {
     auto const subtype = AVTP_STREAM_SUBTYPES[index / 2];
-    return (index % 2 == 0) ? expected_untagged(subtype) : expected_tagged(subtype);
+    return ((index % 2) == 0) ? expected_untagged(subtype) : expected_tagged(subtype);
 }
 
 /// The whole set, byte for byte, at compile time. Spelled as a predicate
@@ -80,13 +80,13 @@ constexpr auto rule_bytes_are_as_expected() -> bool
     auto const rules = avtp_stream_rules();
     for (std::size_t i = 0; i < rules.size(); ++i) {
         auto const want = expected_for(i);
-        if (rules[i].mask != want.mask || rules[i].match != want.match) {
+        if ((rules[i].mask != want.mask) || (rules[i].match != want.match)) {
             return false;
         }
         if (rules[i].result_flags != stream_flags) {
             return false;
         }
-        if (rules[i].min_frame_size != window || rules[i].priority != 0) {
+        if ((rules[i].min_frame_size != window) || (rules[i].priority != 0)) {
             return false;
         }
     }
@@ -100,8 +100,8 @@ static_assert(rule_bytes_are_as_expected(), "a compiled AVTP stream rule does no
 // The subtypes are three separate values with gaps, not a range. If this
 // ever becomes contiguous the comment in the header is wrong.
 static_assert(AVTP_STREAM_SUBTYPES == std::array<std::uint8_t, 3>{0x00, 0x02, 0x04}, "AVTP stream subtype set changed");
-static_assert(AVTP_STREAM_SUBTYPES[1] - AVTP_STREAM_SUBTYPES[0] == 2, "0x01 (MMA) is not in the set");
-static_assert(AVTP_STREAM_SUBTYPES[2] - AVTP_STREAM_SUBTYPES[1] == 2, "0x03 (CVF) is not in the set");
+static_assert((AVTP_STREAM_SUBTYPES[1] - AVTP_STREAM_SUBTYPES[0]) == 2, "0x01 (MMA) is not in the set");
+static_assert((AVTP_STREAM_SUBTYPES[2] - AVTP_STREAM_SUBTYPES[1]) == 2, "0x03 (CVF) is not in the set");
 
 //
 // Frames, for the coverage tests.
@@ -141,10 +141,10 @@ template <std::size_t Size, std::size_t Tail>
 constexpr auto frame_with(std::array<std::uint8_t, Tail> const& tail) -> std::array<std::uint8_t, Size>
 {
     std::array<std::uint8_t, Size> f{};
-    for (std::size_t i = 0; i < 12 && i < Size; ++i) {
+    for (std::size_t i = 0; (i < 12) && (i < Size); ++i) {
         f[i] = static_cast<std::uint8_t>(0x91 + (i % 6));
     }
-    for (std::size_t i = 0; i < Tail && (12 + i) < Size; ++i) {
+    for (std::size_t i = 0; (i < Tail) && ((12 + i) < Size); ++i) {
         f[12 + i] = tail[i];
     }
     return f;

@@ -101,7 +101,7 @@ using FileDescriptor = ::statusbar::FileDescriptor;
 /// Check if an error indicates the operation would block
 [[nodiscard]] inline auto would_block() noexcept -> bool
 {
-    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINPROGRESS;
+    return (errno == EAGAIN) || (errno == EWOULDBLOCK) || (errno == EINPROGRESS);
 }
 
 /// What a send the kernel refused is reported as, from the errno it left (@p error_number):
@@ -262,7 +262,8 @@ using FileDescriptor = ::statusbar::FileDescriptor;
 [[nodiscard]] inline auto first_ipv4_of(ifaddrs const* list, unsigned int const interface_index) noexcept -> std::optional<uint32_t>
 {
     for (ifaddrs const* ifa = list; ifa != nullptr; ifa = ifa->ifa_next) {
-        if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_INET || ::if_nametoindex(ifa->ifa_name) != interface_index) {
+        if ((ifa->ifa_addr == nullptr) || (ifa->ifa_addr->sa_family != AF_INET) ||
+            (::if_nametoindex(ifa->ifa_name) != interface_index)) {
             continue;
         }
         sockaddr_in address{};
@@ -425,7 +426,7 @@ struct IPv4Endpoint
 [[nodiscard]] inline auto join_source_group(
     int fd, ip::IPv4Address const& group, ip::IPv4Address const& source, unsigned int interface_index) noexcept -> Status
 {
-    if (!group.is_multicast() || source.is_multicast() || source.is_unspecified()) {
+    if ((!group.is_multicast()) || source.is_multicast() || source.is_unspecified()) {
         return failure(std::errc::invalid_argument);
     }
     group_source_req const request = source_group_request(group, source, interface_index);
@@ -577,7 +578,8 @@ struct IPv4Endpoint
     auto* const mutable_msg = const_cast<msghdr*>(&msg);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     for (cmsghdr const* cmsg = CMSG_FIRSTHDR(mutable_msg); cmsg != nullptr;
          cmsg = CMSG_NXTHDR(mutable_msg, const_cast<cmsghdr*>(cmsg))) {  // NOLINT(cppcoreguidelines-pro-type-const-cast)
-        if (cmsg->cmsg_level == IPPROTO_IP && cmsg->cmsg_type == IP_PKTINFO && cmsg->cmsg_len >= CMSG_LEN(sizeof(in_pktinfo))) {
+        if ((cmsg->cmsg_level == IPPROTO_IP) && (cmsg->cmsg_type == IP_PKTINFO) &&
+            (cmsg->cmsg_len >= CMSG_LEN(sizeof(in_pktinfo)))) {
             in_pktinfo info{};
             std::memcpy(&info, CMSG_DATA(cmsg), sizeof(info));
             return info;
@@ -606,7 +608,7 @@ struct IPv4Endpoint
         return false;
     }
     bool const same_address = ntohl(info->ipi_addr.s_addr) == address.to_uint32();
-    bool const same_interface = interface_index == 0 || static_cast<unsigned int>(info->ipi_ifindex) == interface_index;
+    bool const same_interface = (interface_index == 0) || (static_cast<unsigned int>(info->ipi_ifindex) == interface_index);
     return same_address && same_interface;
 }
 

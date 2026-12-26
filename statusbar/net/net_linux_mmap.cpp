@@ -107,7 +107,7 @@ void MmapContext::swap(MmapContext& other) noexcept
 }
 
 auto MmapContext::open(MmapConfig const& config) -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // Close any existing context
     close();
 
@@ -145,7 +145,7 @@ auto MmapContext::open(MmapConfig const& config) -> Status
 
     // Set non-blocking mode
     int const flags = ::fcntl(fd_, F_GETFL, 0);
-    if (flags < 0 || ::fcntl(fd_, F_SETFL, flags | O_NONBLOCK) < 0) {
+    if ((flags < 0) || (::fcntl(fd_, F_SETFL, flags | O_NONBLOCK) < 0)) {
         close();
         return failure(MmapError::set_nonblocking_failed);
     }
@@ -346,7 +346,7 @@ auto MmapContext::tx_commit(uint64_t handle, size_t frame_length) -> Status
 }
 
 auto MmapContext::tx_cancel(uint64_t handle) -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (!valid()) {
         return failure(MmapError::not_open);
     }
@@ -355,7 +355,7 @@ auto MmapContext::tx_cancel(uint64_t handle) -> Status
 
     // Only the slot tx_start() handed out last can be given back: any other
     // index is a frame already committed, or no slot of the caller's at all.
-    if (index >= tx_req_.tp_frame_nr || handle != tx_slot_in_use_) {
+    if ((index >= tx_req_.tp_frame_nr) || (handle != tx_slot_in_use_)) {
         return failure(MmapError::invalid_index);
     }
 
@@ -374,7 +374,7 @@ auto MmapContext::tx_cancel(uint64_t handle) -> Status
 }
 
 auto MmapContext::tx_flush() -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (!valid()) {
         return failure(MmapError::not_open);
     }
@@ -388,7 +388,7 @@ auto MmapContext::tx_flush() -> Status
 
     if (::sendto(fd_, nullptr, 0, 0, sockaddr_cast(addr), sizeof(addr)) < 0) {
         // EAGAIN/EWOULDBLOCK is OK (means nothing to send)
-        if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+        if ((errno != EAGAIN) && (errno != EWOULDBLOCK) && (errno != EINTR)) {
             return failure(std::error_code(errno, std::system_category()));
         }
     }

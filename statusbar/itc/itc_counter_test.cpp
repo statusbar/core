@@ -13,7 +13,7 @@ using namespace statusbar;
 TEST(itc_counter, count_bits_is_the_width_of_count)
 {
     EXPECT_EQ(itc::COUNT_BITS, unsigned{sizeof(itc::Count) * 8U});
-    EXPECT_TRUE(itc::COUNT_BITS == 32U || itc::COUNT_BITS == 64U);
+    EXPECT_TRUE((itc::COUNT_BITS == 32U) || (itc::COUNT_BITS == 64U));
 }
 
 TEST(itc_counter, count_since_without_a_wrap)

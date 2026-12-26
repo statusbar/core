@@ -72,12 +72,13 @@ struct octet_range_t
     template <typename Byte, size_t Extent>
         requires(std::is_same_v<std::remove_const_t<Byte>, uint8_t>)
     [[nodiscard]] auto apply(std::span<Byte, Extent> const base) const noexcept -> std::span<Byte>
-    {
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         auto const base_size = base.size();
-        STATUSBAR_ASSERT(start <= base_size && "octet_range_t.start past end of buffer");
+        STATUSBAR_ASSERT((start <= base_size) && "octet_range_t.start past end of buffer");
         auto const safe_start = std::min(start, base_size);
         auto const remaining = base_size - safe_start;
-        STATUSBAR_ASSERT((length == std::dynamic_extent || length <= remaining) && "octet_range_t.length exceeds available bytes");
+        STATUSBAR_ASSERT(
+            ((length == std::dynamic_extent) || (length <= remaining)) && "octet_range_t.length exceeds available bytes");
         auto const safe_length = (length == std::dynamic_extent) ? remaining : std::min(length, remaining);
         return base.subspan(safe_start, safe_length);
     }
@@ -251,7 +252,7 @@ template <size_t N>
 inline void span_copy(std::span<uint8_t, N> dest, std::span<uint8_t const> src) noexcept
 {
     auto const src_size = src.size();
-    STATUSBAR_ASSERT(src_size >= N && "span_copy: source span too small for fixed-extent destination");
+    STATUSBAR_ASSERT((src_size >= N) && "span_copy: source span too small for fixed-extent destination");
     auto const n = std::min(src_size, N);
     if (n > 0) {
         std::memcpy(dest.data(), src.data(), n);
@@ -279,7 +280,7 @@ inline void span_copy(statusbar::sg14::inplace_vector<uint8_t, N>& dest, std::sp
 {
     auto const src_size = src.size();
     auto const dest_size = dest.size();
-    STATUSBAR_ASSERT(src_size >= dest_size && "span_copy: source span too small for inplace_vector destination");
+    STATUSBAR_ASSERT((src_size >= dest_size) && "span_copy: source span too small for inplace_vector destination");
     auto const n = std::min(src_size, dest_size);
     if (n > 0) {
         std::memcpy(dest.data(), src.data(), n);
@@ -346,7 +347,7 @@ inline auto span_compare(std::span<uint8_t const> a, std::span<uint8_t const> b)
 {
     // The a.empty() short-circuit keeps memcmp away from null data()
     // (two default-constructed spans are equal).
-    return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size()) == 0);
+    return (a.size() == b.size()) && (a.empty() || (std::memcmp(a.data(), b.data(), a.size()) == 0));
 }
 
 /// Constant-time N-byte comparison.
@@ -561,8 +562,8 @@ auto span_store_wire(std::span<uint8_t> const dest, T const& src) noexcept -> vo
 {
     size_t const wsize = src.wire_size();
     size_t const dsize = dest.size();
-    STATUSBAR_ASSERT(wsize <= dsize && "span_store_wire: wire_size exceeds destination");
-    STATUSBAR_ASSERT(wsize <= sizeof(T) && "span_store_wire: wire_size exceeds source object");
+    STATUSBAR_ASSERT((wsize <= dsize) && "span_store_wire: wire_size exceeds destination");
+    STATUSBAR_ASSERT((wsize <= sizeof(T)) && "span_store_wire: wire_size exceeds source object");
     std::memcpy(dest.data(), &src, wsize);
 }
 
@@ -584,7 +585,7 @@ template <typename T>
     // sizeof(T) would otherwise be silent .first() UB here while trapping
     // cleanly there.
     size_t const wsize = desc.wire_size();
-    STATUSBAR_ASSERT(wsize <= sizeof(T) && "wire_span: wire_size exceeds source object");
+    STATUSBAR_ASSERT((wsize <= sizeof(T)) && "wire_span: wire_size exceeds source object");
     return make_const_span(desc).first(wsize);
 }
 
@@ -611,7 +612,7 @@ template <typename Header>
     // first(...) below is UB on an undersized frame in libc++.
     size_t const frame_size = frame.size();
     size_t const need = sizeof(Header) + payload.size();
-    STATUSBAR_ASSERT(frame_size >= need && "span_pack_header_payload: frame too small");
+    STATUSBAR_ASSERT((frame_size >= need) && "span_pack_header_payload: frame too small");
     span_store(frame, header);
     span_copy(frame.subspan(sizeof(Header)), payload);
     return frame.first(sizeof(Header) + payload.size());

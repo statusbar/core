@@ -106,7 +106,7 @@ TEST(realtime_timer_base_wait, a_slice_of_a_long_wait_returns_with_the_deadline_
     // An hour to go and 5 ms to sleep: no result, and the hour is not over.
     auto const before = read_monotonic();
     EXPECT_FALSE(base.wait_slice(deadline, Nanoseconds{5'000'000}).has_value());
-    EXPECT_TRUE(read_monotonic() >= before + Nanoseconds{5'000'000});
+    EXPECT_TRUE(read_monotonic() >= (before + Nanoseconds{5'000'000}));
     EXPECT_TRUE(read_monotonic_raw() < deadline);
 
     // A deadline inside the slice is the whole wait.
@@ -140,8 +140,8 @@ TEST(monotonic_raw_tracker, sampling_the_clocks_gives_a_line_through_the_live_of
     int64_t const raw_after = read_monotonic_raw_ns();
     int64_t const slack = bracket + ((raw_after - MonotonicRawClock::to_ns(sampled)) / 5) + 2'000;
     int64_t const offset = line.consume_fixed().offset_ns;
-    EXPECT_TRUE(offset >= mono - raw_after - slack);
-    EXPECT_TRUE(offset <= mono - raw_before + slack);
+    EXPECT_TRUE(offset >= (mono - raw_after - slack));
+    EXPECT_TRUE(offset <= (mono - raw_before + slack));
 }
 
 TEST(clock_sample, a_bounded_read_of_the_real_clocks_lies_between_two_reads_of_raw)

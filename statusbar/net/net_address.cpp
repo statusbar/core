@@ -55,7 +55,7 @@ auto SocketAddress::ipv6(std::span<uint8_t const, 16> addr, uint16_t port, uint3
 }
 
 auto SocketAddress::local(std::string_view path) noexcept -> StatusValue<SocketAddress>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     SocketAddress result;
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     auto* sun = reinterpret_cast<sockaddr_un*>(&result.storage_);
@@ -68,7 +68,8 @@ auto SocketAddress::local(std::string_view path) noexcept -> StatusValue<SocketA
     // `>=` on the size, not `>`: the terminator has to fit too. sun_path is
     // 108 bytes on Linux and 104 on macOS, so the limit is a platform fact
     // and the test asserts against sizeof, not against 107.
-    if (path.empty() || path.front() != '/' || path.size() >= sizeof(sun->sun_path) || path.find('\0') != std::string_view::npos) {
+    if (path.empty() || (path.front() != '/') || (path.size() >= sizeof(sun->sun_path)) ||
+        (path.find('\0') != std::string_view::npos)) {
         return failure(NetError::invalid_address);
     }
 
@@ -100,12 +101,12 @@ auto SocketAddress::path() const noexcept -> std::string_view
 }
 
 auto SocketAddress::from_string(std::string_view host, std::string_view port, int socket_type) -> StatusValue<SocketAddress>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // Null-terminate the strings (getaddrinfo needs C strings)
     std::array<char, 256> host_buf{};
     std::array<char, 64> port_buf{};
 
-    if (host.size() >= host_buf.size() || port.size() >= port_buf.size()) {
+    if ((host.size() >= host_buf.size()) || (port.size() >= port_buf.size())) {
         return failure(NetError::invalid_address);
     }
 
@@ -223,7 +224,7 @@ auto SocketAddress::to_string() const -> std::string
 }
 
 auto create_udp_socket(SocketAddress const& addr, bool do_bind, int dscp, bool ipv6_only) -> StatusValue<FileDescriptor>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     int const fd = ::socket(addr.family(), SOCK_DGRAM, 0);
     if (fd < 0) {
         return failure(NetError::socket_creation_failed);
@@ -241,7 +242,7 @@ auto create_udp_socket(SocketAddress const& addr, bool do_bind, int dscp, bool i
                 return forward_failure(status);
             }
         }
-        if (ipv6_only && addr.family() == AF_INET6) {
+        if (ipv6_only && (addr.family() == AF_INET6)) {
             int const on = 1;
             if (::setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, sizeof(on)) < 0) {
                 return failure(NetError::socket_option_failed);
@@ -253,7 +254,7 @@ auto create_udp_socket(SocketAddress const& addr, bool do_bind, int dscp, bool i
     }
 
     // Set DSCP if specified (IP families only)
-    if (dscp >= 0 && !is_local) {
+    if ((dscp >= 0) && (!is_local)) {
         if (auto status = set_dscp(fd, addr.family(), static_cast<uint8_t>(dscp)); !status) {
             return forward_failure(status);
         }
@@ -263,7 +264,7 @@ auto create_udp_socket(SocketAddress const& addr, bool do_bind, int dscp, bool i
 }
 
 auto create_tcp_socket(SocketAddress const& addr, bool do_bind, int dscp) -> StatusValue<FileDescriptor>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     int const fd = ::socket(addr.family(), SOCK_STREAM, 0);
     if (fd < 0) {
         return failure(NetError::socket_creation_failed);
@@ -284,7 +285,7 @@ auto create_tcp_socket(SocketAddress const& addr, bool do_bind, int dscp) -> Sta
     }
 
     // Set DSCP if specified (IP families only)
-    if (dscp >= 0 && !is_local) {
+    if ((dscp >= 0) && (!is_local)) {
         if (auto status = set_dscp(fd, addr.family(), static_cast<uint8_t>(dscp)); !status) {
             return forward_failure(status);
         }

@@ -26,17 +26,17 @@ auto from_string(std::string_view str, Eui48* /*tag*/) noexcept -> std::optional
     if (str.size() == 17) {
         // Format with separators: "aa:bb:cc:dd:ee:ff" or "aa-bb-cc-dd-ee-ff"
         char const sep = str[2];
-        if (sep != ':' && sep != '-') {
+        if ((sep != ':') && (sep != '-')) {
             return std::nullopt;
         }
         for (size_t i = 0; i < 6; ++i) {
             size_t const pos = i * 3;
-            if (i < 5 && str[pos + 2] != sep) {
+            if ((i < 5) && (str[pos + 2] != sep)) {
                 return std::nullopt;
             }
             uint8_t const hi = parse_hex_digit(str[pos]);
             uint8_t const lo = parse_hex_digit(str[pos + 1]);
-            if (hi == 255 || lo == 255) {
+            if ((hi == 255) || (lo == 255)) {
                 return std::nullopt;
             }
             result.value[i] = static_cast<uint8_t>((hi << 4) | lo);
@@ -46,7 +46,7 @@ auto from_string(std::string_view str, Eui48* /*tag*/) noexcept -> std::optional
         for (size_t i = 0; i < 6; ++i) {
             uint8_t const hi = parse_hex_digit(str[(i * 2)]);
             uint8_t const lo = parse_hex_digit(str[((i * 2) + 1)]);
-            if (hi == 255 || lo == 255) {
+            if ((hi == 255) || (lo == 255)) {
                 return std::nullopt;
             }
             result.value[i] = static_cast<uint8_t>((hi << 4) | lo);
@@ -66,17 +66,17 @@ auto from_string(std::string_view str, Eui64* /*tag*/) noexcept -> std::optional
     if (str.size() == 23) {
         // Format with separators: "aa:bb:cc:dd:ee:ff:00:11" or "aa-bb-cc-dd-ee-ff-00-11"
         char const sep = str[2];
-        if (sep != ':' && sep != '-') {
+        if ((sep != ':') && (sep != '-')) {
             return std::nullopt;
         }
         for (size_t i = 0; i < 8; ++i) {
             size_t const pos = i * 3;
-            if (i < 7 && str[pos + 2] != sep) {
+            if ((i < 7) && (str[pos + 2] != sep)) {
                 return std::nullopt;
             }
             uint8_t const hi = parse_hex_digit(str[pos]);
             uint8_t const lo = parse_hex_digit(str[pos + 1]);
-            if (hi == 255 || lo == 255) {
+            if ((hi == 255) || (lo == 255)) {
                 return std::nullopt;
             }
             result.span()[i] = static_cast<uint8_t>((hi << 4) | lo);
@@ -86,7 +86,7 @@ auto from_string(std::string_view str, Eui64* /*tag*/) noexcept -> std::optional
         for (size_t i = 0; i < 8; ++i) {
             uint8_t const hi = parse_hex_digit(str[(i * 2)]);
             uint8_t const lo = parse_hex_digit(str[((i * 2) + 1)]);
-            if (hi == 255 || lo == 255) {
+            if ((hi == 255) || (lo == 255)) {
                 return std::nullopt;
             }
             result.span()[i] = static_cast<uint8_t>((hi << 4) | lo);
@@ -135,7 +135,7 @@ auto load_unchecked(std::span<uint8_t const> const buf, VlanTag* const item) noe
     doublet_t tpid;
     span_load(tpid, buf);
 
-    if (tpid != VlanTag::ETHERTYPE || buf.size() < VlanTag::LENGTH) {
+    if ((tpid != VlanTag::ETHERTYPE) || (buf.size() < VlanTag::LENGTH)) {
         // Not a VLAN tag, or a truncated one. The 2-byte guard above is enough to
         // peek the TPID, but a full tag is 4 bytes: without this a 2-3 byte 0x8100
         // prefix would read past the span in the parse below (OOB read).

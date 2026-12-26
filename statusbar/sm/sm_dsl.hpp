@@ -108,20 +108,20 @@ namespace detail {
 
 consteval auto dsl_is_space(char c) -> bool
 {
-    return c == ' ' || c == '\t' || c == '\r';
+    return (c == ' ') || (c == '\t') || (c == '\r');
 }
 
 consteval auto dsl_is_ident_char(char c) -> bool
 {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    return ((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z')) || ((c >= '0') && (c <= '9')) || (c == '_');
 }
 
 consteval auto dsl_trim(std::string_view s) -> std::string_view
 {
-    while (!s.empty() && dsl_is_space(s.front())) {
+    while ((!s.empty()) && dsl_is_space(s.front())) {
         s.remove_prefix(1);
     }
-    while (!s.empty() && dsl_is_space(s.back())) {
+    while ((!s.empty()) && dsl_is_space(s.back())) {
         s.remove_suffix(1);
     }
     return s;
@@ -135,7 +135,7 @@ struct DslCursor
 
     consteval void skip_spaces()
     {
-        while (pos < line.size() && dsl_is_space(line[pos])) {
+        while ((pos < line.size()) && dsl_is_space(line[pos])) {
             ++pos;
         }
     }
@@ -145,7 +145,7 @@ struct DslCursor
     {
         skip_spaces();
         size_t const start = pos;
-        while (pos < line.size() && dsl_is_ident_char(line[pos])) {
+        while ((pos < line.size()) && dsl_is_ident_char(line[pos])) {
             ++pos;
         }
         return line.substr(start, pos - start);
@@ -209,17 +209,17 @@ consteval auto dsl_action(std::string_view name) -> DslActionEntry<typename Acti
 /// Parse `FROM -> TO : EVENT [/ ACTION]` into the table.
 template <typename Def, typename Actions>
 consteval void dsl_parse_transition(TransitionTable<Def>& t, std::string_view line)
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     using Context = typename Def::Context;
     using State = typename Def::State;
 
     DslCursor c{.line = line};
     auto const from_name = c.read_ident();
-    if (from_name.empty() || !c.consume("->")) {
+    if (from_name.empty() || (!c.consume("->"))) {
         dsl_syntax_error();
     }
     auto const to_name = c.read_ident();
-    if (to_name.empty() || !c.consume(":")) {
+    if (to_name.empty() || (!c.consume(":"))) {
         dsl_syntax_error();
     }
     auto const event_name = c.read_ident();
@@ -255,7 +255,7 @@ consteval void dsl_parse_transition(TransitionTable<Def>& t, std::string_view li
 /// either order) into the table's hook arrays.
 template <typename Def, typename Actions>
 consteval void dsl_parse_state_hooks(TransitionTable<Def>& t, std::string_view line)
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     using State = typename Def::State;
 
     DslCursor c{.line = line};
@@ -263,14 +263,14 @@ consteval void dsl_parse_state_hooks(TransitionTable<Def>& t, std::string_view l
         dsl_syntax_error();
     }
     auto const state_name = c.read_ident();
-    if (state_name.empty() || !c.consume("{")) {
+    if (state_name.empty() || (!c.consume("{"))) {
         dsl_syntax_error();
     }
     auto const state = dsl_state_value<State>(state_name);
 
     bool first = true;
-    while (!c.consume("}")) {
-        if (!first && !c.consume(",")) {
+    while (!c.consume("}")) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+        if ((!first) && (!c.consume(","))) {
             dsl_syntax_error();
         }
         first = false;

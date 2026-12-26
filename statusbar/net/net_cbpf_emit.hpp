@@ -151,7 +151,7 @@ auto compile(
                 // same reason as LD_W_ABS below: `ins.k + 2` in uint32 wraps
                 // when ins.k is near UINT32_MAX and the read goes wild.
                 std::size_t const k = ins.k;
-                if (k > packet.size() || packet.size() - k < 2) {
+                if ((k > packet.size()) || ((packet.size() - k) < 2)) {
                     return 0;
                 }
                 acc = (static_cast<std::uint32_t>(packet[k]) << 8) | static_cast<std::uint32_t>(packet[k + 1]);
@@ -165,7 +165,7 @@ auto compile(
                 // out of bounds. Compare against packet.size() in size_t
                 // arithmetic that cannot wrap.
                 std::size_t const k = ins.k;
-                if (k > packet.size() || packet.size() - k < 4) {
+                if ((k > packet.size()) || ((packet.size() - k) < 4)) {
                     return 0;
                 }
                 acc = (static_cast<std::uint32_t>(packet[k]) << 24) | (static_cast<std::uint32_t>(packet[k + 1]) << 16) |

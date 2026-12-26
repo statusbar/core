@@ -68,7 +68,7 @@ struct CliOption
     if (arg.starts_with("--")) {
         return arg.substr(2);
     }
-    if (arg.starts_with("-") && arg.size() > 1 && std::isdigit(static_cast<unsigned char>(arg[1])) == 0) {
+    if (arg.starts_with("-") && (arg.size() > 1) && (std::isdigit(static_cast<unsigned char>(arg[1])) == 0)) {
         return arg.substr(1);
     }
     return std::nullopt;
@@ -78,7 +78,7 @@ struct CliOption
 /// anything but another option. A negative number is a value.
 [[nodiscard]] auto is_cli_value(std::string_view const arg) noexcept -> bool
 {
-    return !arg.starts_with("-") || (arg.size() > 1 && std::isdigit(static_cast<unsigned char>(arg[1])) != 0);
+    return (!arg.starts_with("-")) || ((arg.size() > 1) && (std::isdigit(static_cast<unsigned char>(arg[1])) != 0));
 }
 
 /// The option at argv[i], or nothing when argv[i] is not one. `--key=value` and `--key value` both
@@ -94,7 +94,7 @@ struct CliOption
         return CliOption{.key = std::string{name->substr(0, eq)}, .value = std::string{name->substr(eq + 1)}};
     }
     std::string key{*name};
-    bool const value_follows = i + 1 < argc && is_cli_value(argv[i + 1]);
+    bool const value_follows = ((i + 1) < argc) && is_cli_value(argv[i + 1]);
     return CliOption{.key = std::move(key), .value = value_follows ? std::string{argv[++i]} : std::string{"true"}};
 }
 
@@ -103,7 +103,7 @@ struct CliOption
 void Config::load_cli_config(std::string_view const path)
 {
     Status const loaded = load_file(path);
-    if (!loaded && cli_config_status_.has_value()) {
+    if ((!loaded) && cli_config_status_.has_value()) {
         cli_config_status_ = loaded;
         cli_config_refused_ = std::string{path};
     }
@@ -272,7 +272,7 @@ void Config::merge_table(toml::Table& dest, toml::Table const& source)
         if (value.is_table()) {
             // Recursively merge tables
             auto* dest_val = dest.get(key);
-            if (dest_val != nullptr && dest_val->is_table()) {
+            if ((dest_val != nullptr) && dest_val->is_table()) {
                 merge_table(*dest_val->as_table(), *value.as_table());
             } else {
                 // Replace with new table
@@ -316,7 +316,7 @@ void write_basic_string(std::ostream& out, std::string_view text)
                 out << "\\f";
                 break;
             default:
-                if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) {
+                if ((static_cast<unsigned char>(c) < 0x20) || (c == 0x7F)) {
                     // TOML spec requires control characters to be escaped as \uXXXX
                     out << "\\u" << std::format("{:04x}", static_cast<unsigned int>(static_cast<unsigned char>(c)));
                 } else {
@@ -338,7 +338,7 @@ void write_basic_string(std::ostream& out, std::string_view text)
         return true;
     }
     return std::ranges::any_of(
-        key, [](char const c) { return std::isalnum(static_cast<unsigned char>(c)) == 0 && c != '_' && c != '-'; });
+        key, [](char const c) { return (std::isalnum(static_cast<unsigned char>(c)) == 0) && (c != '_') && (c != '-'); });
 }
 
 /// Write a key as itself, or as a quoted string when it cannot be bare.
@@ -413,12 +413,12 @@ namespace {
 }
 
 void emit_description_comment(std::ostream& out, std::string_view full_key, args::ArgumentSpecs const* specs)
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (specs == nullptr) {
         return;
     }
     auto const* spec = find_spec_by_name(*specs, full_key);
-    if (spec == nullptr || spec->description.empty()) {
+    if ((spec == nullptr) || spec->description.empty()) {
         return;
     }
     out << '\n';
@@ -433,7 +433,7 @@ void emit_description_comment(std::ostream& out, std::string_view full_key, args
         }
         start = end + 1;
     }
-    if (spec->type == args::ArgType::Choice && !spec->choices.empty()) {
+    if ((spec->type == args::ArgType::Choice) && (!spec->choices.empty())) {
         out << "# (choices:";
         for (size_t i = 0; i < spec->choices.size(); ++i) {
             out << (i == 0 ? " " : ", ") << spec->choices[i];

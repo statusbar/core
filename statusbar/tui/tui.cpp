@@ -98,7 +98,7 @@ auto TerminalTui::move_cursor(int row, int col) -> void
 
 auto TerminalTui::write(std::string_view text) -> void
 {
-    if (output_fd_ < 0 || text.empty()) {
+    if ((output_fd_ < 0) || text.empty()) {
         return;
     }
     ::write(output_fd_, text.data(), text.size());
@@ -161,7 +161,7 @@ auto TerminalTui::flush() -> void
 auto TerminalTui::rows() const -> int
 {
     struct ::winsize ws{};
-    if (output_fd_ >= 0 && ::ioctl(output_fd_, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0) {
+    if ((output_fd_ >= 0) && (::ioctl(output_fd_, TIOCGWINSZ, &ws) == 0) && (ws.ws_row > 0)) {
         return static_cast<int>(ws.ws_row);
     }
     return 24;
@@ -170,7 +170,7 @@ auto TerminalTui::rows() const -> int
 auto TerminalTui::cols() const -> int
 {
     struct ::winsize ws{};
-    if (output_fd_ >= 0 && ::ioctl(output_fd_, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0) {
+    if ((output_fd_ >= 0) && (::ioctl(output_fd_, TIOCGWINSZ, &ws) == 0) && (ws.ws_col > 0)) {
         return static_cast<int>(ws.ws_col);
     }
     return 80;
@@ -191,13 +191,13 @@ auto TerminalTui::read_key() const -> int
     // Potential escape sequence for arrow keys. Use poll() with a
     // short timeout to distinguish a standalone Escape press from
     // the start of a multi-byte sequence (e.g. ESC [ A for arrow up).
-    if (ch == KEY_ESCAPE) {
+    if (ch == KEY_ESCAPE) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         pollfd pfd{.fd = STDIN_FILENO, .events = POLLIN, .revents = 0};
         if (::poll(&pfd, 1, 50) <= 0) {
             return KEY_ESCAPE;  // no more bytes within 50ms — standalone Escape
         }
         unsigned char seq0 = 0;
-        if (::read(STDIN_FILENO, &seq0, 1) != 1 || seq0 != '[') {
+        if ((::read(STDIN_FILENO, &seq0, 1) != 1) || (seq0 != '[')) {
             return KEY_ESCAPE;
         }
         if (::poll(&pfd, 1, 50) <= 0) {
@@ -227,7 +227,7 @@ auto TerminalTui::read_key() const -> int
 
 auto TerminalTui::write_escape(std::string_view seq) -> void
 {
-    if (output_fd_ < 0 || seq.empty()) {
+    if ((output_fd_ < 0) || seq.empty()) {
         return;
     }
     ::write(output_fd_, seq.data(), seq.size());

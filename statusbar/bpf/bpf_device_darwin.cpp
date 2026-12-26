@@ -164,7 +164,7 @@ auto BpfDeviceDarwin::capture_packets() -> StatusValue<int>
 
     ssize_t const bytes_read = ::read(file_descriptor(), buffer.get(), buffer_size);
     if (bytes_read < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+        if ((errno == EAGAIN) || (errno == EWOULDBLOCK) || (errno == EINTR)) {
             return success(0);
         }
         mutable_statistics().read_errors++;
@@ -190,7 +190,7 @@ auto BpfDeviceDarwin::capture_packets() -> StatusValue<int>
     ssize_t offset = 0;
     while (offset < bytes_read) {  // NOLINT(statusbar-block-statements) a long loop that waits for a split
         // Bounds check: Ensure we have room for bpf_hdr
-        if (offset + static_cast<ssize_t>(sizeof(bpf_hdr)) > bytes_read) {
+        if ((offset + static_cast<ssize_t>(sizeof(bpf_hdr))) > bytes_read) {
             mutable_statistics().buffer_overflows++;
             break;  // Truncated/corrupted buffer
         }

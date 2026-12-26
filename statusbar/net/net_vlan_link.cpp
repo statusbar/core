@@ -98,7 +98,7 @@ class Writer
     [[nodiscard]] auto reserve(std::size_t length) noexcept -> std::span<std::uint8_t>
     {
         auto const padded = align4(length);
-        if (overflowed_ || padded > out_.size() - used_) {
+        if (overflowed_ || (padded > (out_.size() - used_))) {
             overflowed_ = true;
             return {};
         }
@@ -137,7 +137,7 @@ class Writer
     /// padding included — which is what the kernel's own nests count.
     auto close_nest(std::size_t at) noexcept -> void
     {
-        if (at == NO_NEST || overflowed_) {
+        if ((at == NO_NEST) || overflowed_) {
             return;
         }
         auto const length = static_cast<unsigned short>(used_ - at);
@@ -246,7 +246,7 @@ auto write_nlmsghdr(std::span<std::uint8_t> at, std::uint16_t type, std::uint16_
 
 [[nodiscard]] auto validate_name(std::string_view name) noexcept -> Status
 {
-    if (name.empty() || name.size() > MAX_LINK_NAME_LENGTH) {
+    if (name.empty() || (name.size() > MAX_LINK_NAME_LENGTH)) {
         return failure(NetError::invalid_argument);
     }
     return success();
@@ -257,7 +257,7 @@ auto write_nlmsghdr(std::span<std::uint8_t> at, std::uint16_t type, std::uint16_
     if (parent_ifindex <= 0) {
         return failure(NetError::invalid_argument);
     }
-    if (vid < MIN_VLAN_ID || vid > MAX_VLAN_ID) {
+    if ((vid < MIN_VLAN_ID) || (vid > MAX_VLAN_ID)) {
         return failure(NetError::invalid_argument);
     }
     return validate_name(name);
@@ -272,7 +272,7 @@ auto vlan_link_name(std::string_view interface, std::uint16_t vid) -> std::strin
     }
     std::array<char, MAX_LINK_NAME_LENGTH + 1> suffix{};
     auto const suffix_length = std::snprintf(suffix.data(), suffix.size(), ".%u", vid);
-    if (suffix_length <= 0 || static_cast<std::size_t>(suffix_length) >= MAX_LINK_NAME_LENGTH) {
+    if ((suffix_length <= 0) || (static_cast<std::size_t>(suffix_length) >= MAX_LINK_NAME_LENGTH)) {
         return {};
     }
     auto const room = MAX_LINK_NAME_LENGTH - static_cast<std::size_t>(suffix_length);
@@ -332,7 +332,7 @@ namespace {
     -> std::span<std::uint8_t const>
 {
     auto const offset = NLMSGHDR_SIZE + ack_tlv_offset(header, error);
-    if (offset >= header.nlmsg_len || header.nlmsg_len > message.size()) {
+    if ((offset >= header.nlmsg_len) || (header.nlmsg_len > message.size())) {
         return {};
     }
     return message.subspan(offset, header.nlmsg_len - offset);
@@ -341,10 +341,10 @@ namespace {
 auto extract_ack_message(std::span<std::uint8_t const> payload, AckResult& result) noexcept -> void
 {
     std::size_t at = 0;
-    while (at + RTATTR_SIZE <= payload.size()) {
+    while ((at + RTATTR_SIZE) <= payload.size()) {
         rtattr attribute{};
         std::memcpy(&attribute, payload.data() + at, RTATTR_SIZE);
-        if (attribute.rta_len < RTATTR_SIZE || at + attribute.rta_len > payload.size()) {
+        if ((attribute.rta_len < RTATTR_SIZE) || ((at + attribute.rta_len) > payload.size())) {
             return;
         }
         if (attribute.rta_type == NLMSGERR_ATTR_MSG) {
@@ -365,14 +365,14 @@ struct ErrorReply
 
 [[nodiscard]] auto read_error_reply(std::span<std::uint8_t const> message) noexcept -> StatusValue<ErrorReply>
 {
-    if (message.size() < NLMSGHDR_SIZE + sizeof(nlmsgerr)) {
+    if (message.size() < (NLMSGHDR_SIZE + sizeof(nlmsgerr))) {
         return failure(NetError::invalid_argument);
     }
     ErrorReply reply{};
     std::memcpy(&reply.header, message.data(), NLMSGHDR_SIZE);
     std::memcpy(&reply.error, message.data() + NLMSGHDR_SIZE, sizeof(reply.error));
-    if (reply.header.nlmsg_type != NLMSG_ERROR || reply.header.nlmsg_len > message.size() ||
-        reply.header.nlmsg_len < NLMSGHDR_SIZE + sizeof(nlmsgerr)) {
+    if ((reply.header.nlmsg_type != NLMSG_ERROR) || (reply.header.nlmsg_len > message.size()) ||
+        (reply.header.nlmsg_len < (NLMSGHDR_SIZE + sizeof(nlmsgerr)))) {
         return failure(NetError::invalid_argument);
     }
     return success(reply);
@@ -479,7 +479,7 @@ namespace {
     FileDescriptor const probe{::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0)};
     ifreq request{};
     std::memcpy(request.ifr_name, name.data(), std::min(name.size(), sizeof(request.ifr_name) - 1));
-    if (!probe.valid() || ::ioctl(probe.get(), SIOCGIFFLAGS, &request) < 0) {
+    if ((!probe.valid()) || (::ioctl(probe.get(), SIOCGIFFLAGS, &request) < 0)) {
         return false;
     }
     return (static_cast<unsigned>(request.ifr_flags) & IFF_UP) != 0;
@@ -536,7 +536,7 @@ constexpr int MAX_ACK_READS = 16;
 /// caller can tell "the kernel did not answer" from "the socket broke".
 [[nodiscard]] auto recv_failure() noexcept -> std::error_code
 {
-    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+    if ((errno == EAGAIN) || (errno == EWOULDBLOCK)) {
         return std::make_error_code(std::errc::timed_out);
     }
     return make_error_code(NetError::receive_failed);
@@ -671,16 +671,16 @@ auto VlanLinkClient::find_ack(std::span<std::uint8_t const> reply, std::uint32_t
     -> std::optional<std::span<std::uint8_t const>>
 {
     std::size_t at = 0;
-    while (at + NLMSGHDR_SIZE <= reply.size()) {
+    while ((at + NLMSGHDR_SIZE) <= reply.size()) {
         nlmsghdr header{};
         std::memcpy(&header, reply.data() + at, NLMSGHDR_SIZE);
-        if (header.nlmsg_len < NLMSGHDR_SIZE || at + header.nlmsg_len > reply.size()) {
+        if ((header.nlmsg_len < NLMSGHDR_SIZE) || ((at + header.nlmsg_len) > reply.size())) {
             return std::nullopt;
         }
         // One reply buffer can hold several messages, so the sequence is
         // how our acknowledgement is told from any other: a late answer to
         // a request that timed out is the one that is actually seen.
-        if (header.nlmsg_seq == seq && header.nlmsg_type == NLMSG_ERROR) {
+        if ((header.nlmsg_seq == seq) && (header.nlmsg_type == NLMSG_ERROR)) {
             return reply.subspan(at, header.nlmsg_len);
         }
         at += align4(header.nlmsg_len);
@@ -728,7 +728,7 @@ auto VlanLinkClient::adopt_existing(std::string_view name, int parent_ifindex, s
         last_message_ = describe_unreadable(name, facts.error());
         return failure(std::make_error_code(std::errc::file_exists));
     }
-    if (facts->vid != vid || facts->parent_ifindex != parent_ifindex) {
+    if ((facts->vid != vid) || (facts->parent_ifindex != parent_ifindex)) {
         last_message_ = describe_conflict(name, *facts, parent_ifindex, vid);
         return failure(std::make_error_code(std::errc::file_exists));
     }
@@ -768,7 +768,7 @@ auto VlanLinkClient::remove_link(std::string_view name) -> Status
         return forward_failure(length);
     }
     auto status = transact({request.data(), *length});
-    if (status || status.error() == std::errc::no_such_device) {
+    if (status || (status.error() == std::errc::no_such_device)) {
         // Forgotten when it is gone, which includes the case where
         // somebody else removed it first: ENODEV means the link is not
         // there, so claiming to own it would be a lie and retrying from

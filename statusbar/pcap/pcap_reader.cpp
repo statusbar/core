@@ -53,7 +53,7 @@ auto FileReader::read_packet(uint64_t* timestamp_us, Packet& packet, uint32_t* o
 {
     RecordHeader rec_header{};
     auto const got = read_record(rec_header, packet);
-    if (!got || !*got) {
+    if ((!got) || (!*got)) {
         return got;  // a read error, or a clean EOF
     }
     if (original_len != nullptr) {
@@ -80,7 +80,7 @@ auto FileReader::read_record_header(RecordHeader& rec) -> StatusValue<bool>
         rec.ts_sec = swap_bytes(rec.ts_sec);
         rec.ts_usec = swap_bytes(rec.ts_usec);
     }
-    if (rec.incl_len > 32768 || rec.incl_len < 0) {
+    if ((rec.incl_len > 32768) || (rec.incl_len < 0)) {
         return failure(PcapError::record_too_large);
     }
     // A negative orig_len is the same class of nonsense as a negative
@@ -94,14 +94,14 @@ auto FileReader::read_record_header(RecordHeader& rec) -> StatusValue<bool>
 auto FileReader::read_record(RecordHeader& rec, Packet& packet) -> StatusValue<bool>
 {
     auto const header = read_record_header(rec);
-    if (!header || !*header) {
+    if ((!header) || (!*header)) {
         return header;
     }
     packet.resize(static_cast<size_t>(rec.incl_len));
     // fread(ptr, 0, 1) returns 0 and would read as a failure, so a
     // zero-length record -- ours or another tool's -- is a record with no
     // bytes, not a broken file. PcapngReader already guards this way.
-    if (!packet.empty() && std::fread(packet.data(), packet.size(), 1, file_.get()) != 1) {
+    if ((!packet.empty()) && (std::fread(packet.data(), packet.size(), 1, file_.get()) != 1)) {
         return failure(PcapError::file_read_failed);
     }
     return success(true);

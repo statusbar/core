@@ -6,7 +6,7 @@
 namespace statusbar::http {
 
 auto ws_parse_frame_header(std::span<uint8_t const> bytes, WsFrameHeader& out) noexcept -> WsParse
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (bytes.size() < 2) {
         return WsParse::need_more;
     }
@@ -34,13 +34,13 @@ auto ws_parse_frame_header(std::span<uint8_t const> bytes, WsFrameHeader& out) n
     uint64_t len = b1 & 0x7FU;
     size_t at = 2;
     if (len == 126) {
-        if (bytes.size() < at + 2) {
+        if (bytes.size() < (at + 2)) {
             return WsParse::need_more;
         }
         len = (uint64_t(bytes[at]) << 8) | uint64_t(bytes[at + 1]);
         at += 2;
     } else if (len == 127) {
-        if (bytes.size() < at + 8) {
+        if (bytes.size() < (at + 8)) {
             return WsParse::need_more;
         }
         len = 0;
@@ -52,11 +52,11 @@ auto ws_parse_frame_header(std::span<uint8_t const> bytes, WsFrameHeader& out) n
         }
         at += 8;
     }
-    if (ws_is_control(opcode) && (!out.fin || len > 125)) {
+    if (ws_is_control(opcode) && ((!out.fin) || (len > 125))) {
         return WsParse::protocol_error;  // control frames: short, unfragmented
     }
     if (out.masked) {
-        if (bytes.size() < at + 4) {
+        if (bytes.size() < (at + 4)) {
             return WsParse::need_more;
         }
         out.mask = {bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]};

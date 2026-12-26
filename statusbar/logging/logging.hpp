@@ -165,12 +165,12 @@ class StaticStr
 template <size_t N = 24>
 struct ShortStr
 {
-    static_assert(N >= 2 && N <= LogEntryArgBudget, "ShortStr size out of range");
+    static_assert((N >= 2) && (N <= LogEntryArgBudget), "ShortStr size out of range");
 
     constexpr ShortStr() noexcept = default;
     explicit constexpr ShortStr(std::string_view const text) noexcept
     {
-        size_t const n = text.size() < N - 1 ? text.size() : N - 1;
+        size_t const n = text.size() < (N - 1) ? text.size() : N - 1;
         for (size_t i = 0; i < n; ++i) {
             chars[i] = text[i];
         }
@@ -203,7 +203,7 @@ template <typename T>
 struct stored
 {
     static_assert(
-        !std::is_pointer_v<T> && !std::is_same_v<T, std::string_view> && !std::is_same_v<T, std::string>,
+        (!std::is_pointer_v<T>) && (!std::is_same_v<T, std::string_view>) && (!std::is_same_v<T, std::string>),
         "log arguments must not be pointers or transient strings — pass "
         "integers/floats/bool/char by value, strings as logging::lit(\"...\") "
         "(static storage, compile-time enforced), or bounded copies via "
@@ -320,8 +320,8 @@ inline void set_console_verbosity(LogLevel const v) noexcept
 /// with logging compiled out.
 [[nodiscard]] inline auto console_enabled(LogLevel const level) noexcept -> bool
 {
-    return compiled_in && level != LogLevel::None &&
-        static_cast<uint8_t>(level) <= detail::console_verbosity.load(std::memory_order_relaxed);
+    return compiled_in && (level != LogLevel::None) &&
+        (static_cast<uint8_t>(level) <= detail::console_verbosity.load(std::memory_order_relaxed));
 }
 
 namespace detail {
@@ -331,7 +331,7 @@ namespace detail {
 inline void write_console(LogEntry const& entry) noexcept
 {
     std::string line = entry.message();
-    if (line.empty() || line.back() != '\n') {
+    if (line.empty() || (line.back() != '\n')) {
         line.push_back('\n');
     }
     console_writer.load(std::memory_order_acquire)(entry.level, line);
@@ -391,7 +391,7 @@ class LogChannelBase
     /// skip computing expensive log arguments.
     [[nodiscard]] auto enabled(LogLevel const level) const noexcept -> bool
     {
-        return static_cast<uint8_t>(level) <= verbosity_.load(std::memory_order_relaxed) && level != LogLevel::None;
+        return (static_cast<uint8_t>(level) <= verbosity_.load(std::memory_order_relaxed)) && (level != LogLevel::None);
     }
 
     /// Replace the entry-stamping clock (call before logging starts).
@@ -551,7 +551,7 @@ inline auto LogChannelBase::default_clock() noexcept -> uint64_t
 template <size_t Capacity = 256>
 class LogChannel final : public LogChannelBase
 {
-    static_assert(Capacity >= 2 && (Capacity & (Capacity - 1)) == 0, "LogChannel capacity must be a power of two >= 2");
+    static_assert((Capacity >= 2) && ((Capacity & (Capacity - 1)) == 0), "LogChannel capacity must be a power of two >= 2");
 
   public:
     explicit LogChannel(StrLit const name, LogLevel const initial_verbosity = LogLevel::Status) noexcept

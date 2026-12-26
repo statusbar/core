@@ -752,7 +752,7 @@ TEST(realtime_timer_base_wait, the_wait_aims_at_the_compensated_deadline_and_mea
     auto const deadline = MonotonicRawClock::from_ns(50'000'000'000);
 
     auto const target = base.wake_target(deadline);
-    EXPECT_TRUE(target == deadline - early);
+    EXPECT_TRUE(target == (deadline - early));
     // Woken 150 ns after the target: early by the compensation less that.
     auto const outcome = base.wait_outcome(deadline, target + Nanoseconds{150});
     EXPECT_EQ(outcome.error.count(), -early.count() + 150);
@@ -954,7 +954,7 @@ TEST(realtime_timer_base_prepare, lock_memory_on_takes_in_every_mapping)
         SKIP("mlockall is not permitted here (RLIMIT_MEMLOCK / CAP_IPC_LOCK)");
     }
     // The mapping has nothing to do with the timer and is locked all the same.
-    EXPECT_TRUE(after - before >= static_cast<long>(TouchedMapping::SIZE / 1024));
+    EXPECT_TRUE((after - before) >= static_cast<long>(TouchedMapping::SIZE / 1024));
 }
 
 #else
@@ -1106,7 +1106,7 @@ TEST(realtime_shutdown, shutdown_token_stop_requested_is_bool)
 {
     // Verify shutdown_token() is callable and stop_requested() returns a bool.
     bool const result = shutdown_token().stop_requested();
-    EXPECT_TRUE(result || !result);  // always true; exercises the call path
+    EXPECT_TRUE(result || (!result));  // always true; exercises the call path
 }
 
 //

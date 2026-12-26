@@ -172,7 +172,10 @@ class HttpEngine : private net::TcpConnectionHandler
     friend class ResponseWriter;
 
     /// Whether the slot holds a live connection on the attached transport.
-    [[nodiscard]] auto slot_open(size_t slot) const noexcept -> bool { return transport_ != nullptr && transport_->is_open(slot); }
+    [[nodiscard]] auto slot_open(size_t slot) const noexcept -> bool
+    {
+        return (transport_ != nullptr) && transport_->is_open(slot);
+    }
 
     enum class ConnState : uint8_t
     {

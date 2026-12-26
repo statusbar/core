@@ -57,9 +57,9 @@ constexpr uint8_t MAX_VLAN_PCP = 7;
 /// something, its queue below `rx_queues`.
 [[nodiscard]] auto rule_fits(RxFlowRule const& rule, RxFlowRange const range, uint32_t const rx_queues) noexcept -> bool
 {
-    bool const priority_ok = !rule.vlan_pcp.has_value() || *rule.vlan_pcp <= MAX_VLAN_PCP;
+    bool const priority_ok = (!rule.vlan_pcp.has_value()) || (*rule.vlan_pcp <= MAX_VLAN_PCP);
     bool const matches = rule.ethertype.has_value() || rule.vlan_pcp.has_value();
-    return matches && priority_ok && range.contains(rule.location) && rule.queue < rx_queues;
+    return matches && priority_ok && range.contains(rule.location) && (rule.queue < rx_queues);
 }
 
 /// Whether two of `rules` name the same slot.
@@ -81,7 +81,7 @@ auto check_rx_flow_plan(RxFlowPlan const& plan, uint32_t const rx_queues) -> Sta
         plan.rules, [&plan, rx_queues](RxFlowRule const& rule) { return rule_fits(rule, plan.locations, rx_queues); });
     bool const excluded_fit =
         std::ranges::all_of(plan.rss_excluded, [rx_queues](uint32_t const queue) { return queue < rx_queues; });
-    if (!rules_fit || !excluded_fit || locations_collide(plan.rules)) {
+    if ((!rules_fit) || (!excluded_fit) || locations_collide(plan.rules)) {
         return failure(std::make_error_code(std::errc::invalid_argument));
     }
     return success();
@@ -133,8 +133,8 @@ auto write_match_fields(ethtool_rx_flow_spec& spec, RxFlowRule const& rule) noex
         return false;
     }
     uint16_t const tci_mask = ntohs(spec.m_ext.vlan_tci);
-    bool const tci_more = tci_mask != 0 && tci_mask != VLAN_PRIORITY_BITS;
-    return spec.m_ext.vlan_etype != 0 || any_bit(spec.m_ext.data) || tci_more;
+    bool const tci_more = (tci_mask != 0) && (tci_mask != VLAN_PRIORITY_BITS);
+    return (spec.m_ext.vlan_etype != 0) || any_bit(spec.m_ext.data) || tci_more;
 }
 
 /// Whether the ETHER_FLOW part of `spec` matches on anything but a whole
@@ -143,7 +143,7 @@ auto write_match_fields(ethtool_rx_flow_spec& spec, RxFlowRule const& rule) noex
 {
     auto const& mask = spec.m_u.ether_spec;
     uint16_t const type_mask = ntohs(mask.h_proto);
-    bool const partial_type = type_mask != 0 && type_mask != WHOLE_ETHERTYPE;
+    bool const partial_type = (type_mask != 0) && (type_mask != WHOLE_ETHERTYPE);
     return partial_type || any_bit(mask.h_dest) || any_bit(mask.h_source);
 }
 
@@ -154,7 +154,7 @@ auto write_match_fields(ethtool_rx_flow_spec& spec, RxFlowRule const& rule) noex
     uint32_t const base_type = spec.flow_type & ~uint32_t{FLOW_EXT};
     bool const drops = spec.ring_cookie == RX_CLS_FLOW_DISC;
     bool const to_a_vf = (spec.ring_cookie & ~uint64_t{ETHTOOL_RX_FLOW_SPEC_RING}) != 0;
-    return base_type != ETHER_FLOW || drops || to_a_vf;
+    return (base_type != ETHER_FLOW) || drops || to_a_vf;
 }
 
 }  // namespace
@@ -179,7 +179,7 @@ auto rule_of(ethtool_rx_flow_spec const& spec) noexcept -> RxFlowRule
     if (ntohs(spec.m_u.ether_spec.h_proto) == WHOLE_ETHERTYPE) {
         rule.ethertype = ntohs(spec.h_u.ether_spec.h_proto);
     }
-    if ((spec.flow_type & FLOW_EXT) != 0 && ntohs(spec.m_ext.vlan_tci) == VLAN_PRIORITY_BITS) {
+    if (((spec.flow_type & FLOW_EXT) != 0) && (ntohs(spec.m_ext.vlan_tci) == VLAN_PRIORITY_BITS)) {
         rule.vlan_pcp = static_cast<uint8_t>(ntohs(spec.h_ext.vlan_tci) >> VLAN_PRIORITY_SHIFT);
     }
     return rule;
@@ -213,7 +213,7 @@ namespace {
 /// for one, the drivers that keep a rule list say ENOENT.
 [[nodiscard]] auto means_empty_slot(std::error_code const error) noexcept -> bool
 {
-    return error == std::errc::invalid_argument || error == std::errc::no_such_file_or_directory;
+    return (error == std::errc::invalid_argument) || (error == std::errc::no_such_file_or_directory);
 }
 
 }  // namespace
@@ -457,7 +457,7 @@ auto RxFlowSteering::steer_rss() -> Status
     // was; the only honest restore is the driver's default.
     owed_.default_rss = installed_.leftovers != 0;
     auto const wanted = rss_indirection_excluding(current->size(), installed_.rx_queues, installed_.plan.rss_excluded);
-    if (wanted.empty() || wanted == *current) {
+    if (wanted.empty() || (wanted == *current)) {
         return success();
     }
     return write_rss(wanted, std::move(*current));
@@ -480,7 +480,7 @@ auto RxFlowSteering::restore_rss() -> Status
     if (owed_.previous.empty()) {
         return success();
     }
-    if (auto const current = owed_.rss->indirection(installed_.interface); current && current->size() != owed_.previous.size()) {
+    if (auto const current = owed_.rss->indirection(installed_.interface); current && (current->size() != owed_.previous.size())) {
         // The channel count changed under us: the table we hold no longer
         // describes this NIC, and fitting it would be inventing a layout.
         return failure(std::make_error_code(std::errc::state_not_recoverable));
@@ -493,7 +493,7 @@ auto RxFlowSteering::remove_rules() -> Status
     Status result = success();
     for (size_t index = 0; index < owed_.inserted; ++index) {
         auto const status = owed_.flows->remove(installed_.interface, installed_.plan.rules[index].location);
-        if (!status && result) {
+        if ((!status) && result) {
             result = status;  // the first refusal is the one reported; the rest are still tried
         }
     }
@@ -506,7 +506,7 @@ auto RxFlowSteering::restore() -> Status
         return success();
     }
     Status result = restore_rss();
-    if (auto const status = remove_rules(); !status && result) {
+    if (auto const status = remove_rules(); (!status) && result) {
         result = status;
     }
     release();

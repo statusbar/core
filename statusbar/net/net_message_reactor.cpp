@@ -38,7 +38,7 @@ auto MessageReactor::wait_for_ready(int timeout_ms) -> int
         return 0;
     }
     int const n = ::poll(pollfds_.data(), pollfds_.size(), timeout_ms);
-    if (n < 0 && errno != EINTR) {
+    if ((n < 0) && (errno != EINTR)) {
         logging::console().error("MessageReactor: poll() error: {}", logging::embed<48>(std::strerror(errno)));
     }
     return n;
@@ -62,7 +62,7 @@ auto MessageReactor::active_count() const noexcept -> size_t
 {
     size_t count = 0;
     for (auto const& p : ports_) {
-        if (p && !p->finished()) {
+        if (p && (!p->finished())) {
             ++count;
         }
     }
@@ -73,7 +73,7 @@ auto MessageReactor::should_run() const noexcept -> bool
 {
     // After remove_finished() compacts the vector, !empty() ≡ active_count() > 0.
     // Avoids O(n) virtual finished() calls every cycle.
-    return (stop_ == nullptr || !stop_->stop_requested()) && !ports_.empty();
+    return ((stop_ == nullptr) || (!stop_->stop_requested())) && (!ports_.empty());
 }
 
 void MessageReactor::fill_pollfds()
@@ -81,7 +81,7 @@ void MessageReactor::fill_pollfds()
     pollfds_.clear();
     pollfd_port_idx_.clear();
     for (size_t i = 0; i < ports_.size(); ++i) {
-        if (!ports_[i] || ports_[i]->finished()) {
+        if ((!ports_[i]) || ports_[i]->finished()) {
             continue;
         }
         int const fd = ports_[i]->fd();
@@ -118,7 +118,7 @@ void MessageReactor::dispatch_ready(int64_t now_ns)
         if ((revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL)) != 0) {
             port->on_ready(now_ns);
         }
-        if ((revents & POLLOUT) != 0 && !port->finished()) {
+        if (((revents & POLLOUT) != 0) && (!port->finished())) {
             port->on_writable(now_ns);
         }
     }
@@ -127,7 +127,7 @@ void MessageReactor::dispatch_ready(int64_t now_ns)
 void MessageReactor::tick_all(int64_t now_ns)
 {
     for (auto& p : ports_) {
-        if (p && !p->finished()) {
+        if (p && (!p->finished())) {
             p->tick(now_ns);
         }
     }
@@ -135,7 +135,7 @@ void MessageReactor::tick_all(int64_t now_ns)
 
 void MessageReactor::remove_finished()
 {
-    std::erase_if(ports_, [](auto const& p) { return !p || p->finished(); });
+    std::erase_if(ports_, [](auto const& p) { return (!p) || p->finished(); });
 }
 
 }  // namespace statusbar::net

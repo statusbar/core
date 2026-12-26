@@ -237,18 +237,20 @@ auto parse_value_string(std::string_view s) -> Value
     // Try integer (auto-detect base: decimal, 0x hex, 0o octal, 0b binary)
     // strtoll with base 0 handles 0x, 0 (octal), and decimal automatically.
     // We also handle 0o and 0b prefixes manually since strtoll doesn't support them.
-    if (!s.empty() && (std::isdigit(static_cast<unsigned char>(s[0])) != 0 || s[0] == '-' || s[0] == '+')) {
+    if ((!s.empty()) &&
+        ((std::isdigit(static_cast<unsigned char>(s[0])) != 0) || (s[0] == '-') ||
+         (s[0] == '+'))) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         std::string const str{s};
         char* end = nullptr;  // NOLINT(misc-const-correctness) - modified by strtoll
         int base = 0;
         char const* start = str.c_str();
 
         // Handle 0o (octal) and 0b (binary) prefixes that strtoll doesn't support
-        if (str.size() > 2 && str[0] == '0') {
-            if (str[1] == 'o' || str[1] == 'O') {
+        if ((str.size() > 2) && (str[0] == '0')) {
+            if ((str[1] == 'o') || (str[1] == 'O')) {
                 base = 8;
                 start = str.c_str() + 2;
-            } else if (str[1] == 'b' || str[1] == 'B') {
+            } else if ((str[1] == 'b') || (str[1] == 'B')) {
                 base = 2;
                 start = str.c_str() + 2;
             }
@@ -256,7 +258,7 @@ auto parse_value_string(std::string_view s) -> Value
 
         errno = 0;
         int64_t const int_val = std::strtoll(start, &end, base);
-        if (errno == 0 && end == str.c_str() + str.size() && end != start) {
+        if ((errno == 0) && (end == (str.c_str() + str.size())) && (end != start)) {
             return Value{int_val};
         }
     }
@@ -266,7 +268,7 @@ auto parse_value_string(std::string_view s) -> Value
         std::string const str{s};
         char* end = nullptr;
         double const float_val = std::strtod(str.c_str(), &end);
-        if (end == str.c_str() + str.size()) {
+        if (end == (str.c_str() + str.size())) {
             return Value{float_val};
         }
     }

@@ -117,7 +117,7 @@ template <std::size_t N = tcam_default_window_bytes>
 struct CompiledRule
 {
     static_assert(N >= 32, "CompiledRule window must cover at least Ethernet + VLAN + AVTP header");
-    static_assert(N % 8 == 0, "CompiledRule window must be a multiple of 8 bytes");
+    static_assert((N % 8) == 0, "CompiledRule window must be a multiple of 8 bytes");
 
     static constexpr std::size_t window_bytes = N;
     static constexpr std::size_t lanes = N / 8;
@@ -203,7 +203,7 @@ template <std::size_t N>
 constexpr void write_range(
     CompiledRule<N>& out, std::size_t offset, std::span<std::uint8_t const> value, std::span<std::uint8_t const> mask)
 {
-    if (offset + value.size() > N) {
+    if ((offset + value.size()) > N) {
         return;
     }
     for (std::size_t i = 0; i < value.size(); ++i) {
@@ -267,7 +267,7 @@ template <std::size_t N = tcam_default_window_bytes>
 class ClassifierRuleBuilder
 {
   public:
-    static_assert(N >= 32 && (N % 8 == 0), "invalid TCAM window size");
+    static_assert((N >= 32) && ((N % 8) == 0), "invalid TCAM window size");
 
     constexpr ClassifierRuleBuilder() = default;
 
@@ -446,7 +446,10 @@ class ClassifierRuleBuilder
 
     [[nodiscard]] constexpr auto build() const -> BuiltRules<N>
     {
-        auto const materialize = [this](RuleVlanMode framing, CompiledRule<N>& out) constexpr {
+        auto const materialize = [this](
+                                     RuleVlanMode framing,
+                                     CompiledRule<N>&
+                                         out) constexpr {  // NOLINT(statusbar-block-statements) a long block that waits for a split
             if (state_.dest_mac) {
                 write_mac_field(out, detail::OFFSET_DEST_MAC, *state_.dest_mac);
             }
@@ -454,7 +457,7 @@ class ClassifierRuleBuilder
                 write_mac_field(out, detail::OFFSET_SRC_MAC, *state_.src_mac);
             }
 
-            bool const tagged = (framing == RuleVlanMode::TaggedAny || framing == RuleVlanMode::TaggedExact);
+            bool const tagged = ((framing == RuleVlanMode::TaggedAny) || (framing == RuleVlanMode::TaggedExact));
 
             std::size_t const ethertype_offset = tagged ? detail::OFFSET_ETHERTYPE_TAGGED : detail::OFFSET_ETHERTYPE_UNTAGGED;
             std::size_t const subtype_offset = tagged ? detail::OFFSET_AVTP_SUBTYPE_TAGGED : detail::OFFSET_AVTP_SUBTYPE_UNTAGGED;
@@ -474,7 +477,7 @@ class ClassifierRuleBuilder
 
             if (tagged) {
                 write_u16_be_field(out, detail::OFFSET_TPID, detail::TPID_8021Q);
-                if (framing == RuleVlanMode::TaggedExact && state_.vlan_vid) {
+                if ((framing == RuleVlanMode::TaggedExact) && state_.vlan_vid) {
                     write_u16_be_field(out, detail::OFFSET_TCI, *state_.vlan_vid & detail::TCI_VID_MASK, detail::TCI_VID_MASK);
                 }
             }
@@ -482,15 +485,15 @@ class ClassifierRuleBuilder
             if (state_.ethertype) {
                 write_u16_be_field(out, ethertype_offset, *state_.ethertype);
             }
-            if (state_.avtp_subtype && subtype_offset < N) {
+            if (state_.avtp_subtype && (subtype_offset < N)) {
                 out.mask[subtype_offset] |= 0xFFU;
                 out.match[subtype_offset] = *state_.avtp_subtype;
             }
-            if (state_.ipv4_protocol && ipv4_proto_offset < N) {
+            if (state_.ipv4_protocol && (ipv4_proto_offset < N)) {
                 out.mask[ipv4_proto_offset] |= 0xFFU;
                 out.match[ipv4_proto_offset] = *state_.ipv4_protocol;
             }
-            if (state_.ipv6_next_header && ipv6_nh_offset < N) {
+            if (state_.ipv6_next_header && (ipv6_nh_offset < N)) {
                 out.mask[ipv6_nh_offset] |= 0xFFU;
                 out.match[ipv6_nh_offset] = *state_.ipv6_next_header;
             }

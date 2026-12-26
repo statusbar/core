@@ -28,18 +28,20 @@ namespace statusbar::net::dpll {
 inline constexpr uint16_t NESTED = 0x8000;
 
 #if defined(__linux__)
-static_assert(CTRL_MCAST_GROUPS == CTRL_ATTR_MCAST_GROUPS && CTRL_MCAST_GRP_NAME == CTRL_ATTR_MCAST_GRP_NAME);
+static_assert((CTRL_MCAST_GROUPS == CTRL_ATTR_MCAST_GROUPS) && (CTRL_MCAST_GRP_NAME == CTRL_ATTR_MCAST_GRP_NAME));
 static_assert(CTRL_MCAST_GRP_ID == CTRL_ATTR_MCAST_GRP_ID);
 #    if defined(DPLL_FAMILY_VERSION)
 // The dpll header spells its attributes and commands as enumerators, so they
 // are checked here, where the build's headers have the family (Linux 6.7).
-static_assert(FAMILY_NAME == DPLL_FAMILY_NAME && FAMILY_VERSION == DPLL_FAMILY_VERSION && MONITOR_GROUP == DPLL_MCGRP_MONITOR);
-static_assert(CMD_DEVICE_GET == DPLL_CMD_DEVICE_GET && CMD_DEVICE_CREATE_NTF == DPLL_CMD_DEVICE_CREATE_NTF);
-static_assert(CMD_DEVICE_DELETE_NTF == DPLL_CMD_DEVICE_DELETE_NTF && CMD_DEVICE_CHANGE_NTF == DPLL_CMD_DEVICE_CHANGE_NTF);
-static_assert(A_ID == DPLL_A_ID && A_MODULE_NAME == DPLL_A_MODULE_NAME && A_CLOCK_ID == DPLL_A_CLOCK_ID && A_MODE == DPLL_A_MODE);
-static_assert(A_LOCK_STATUS == DPLL_A_LOCK_STATUS && A_TEMP == DPLL_A_TEMP && A_TYPE == DPLL_A_TYPE);
 static_assert(
-    static_cast<uint32_t>(Mode::manual) == DPLL_MODE_MANUAL && static_cast<uint32_t>(Mode::automatic) == DPLL_MODE_AUTOMATIC);
+    (FAMILY_NAME == DPLL_FAMILY_NAME) && (FAMILY_VERSION == DPLL_FAMILY_VERSION) && (MONITOR_GROUP == DPLL_MCGRP_MONITOR));
+static_assert((CMD_DEVICE_GET == DPLL_CMD_DEVICE_GET) && (CMD_DEVICE_CREATE_NTF == DPLL_CMD_DEVICE_CREATE_NTF));
+static_assert((CMD_DEVICE_DELETE_NTF == DPLL_CMD_DEVICE_DELETE_NTF) && (CMD_DEVICE_CHANGE_NTF == DPLL_CMD_DEVICE_CHANGE_NTF));
+static_assert(
+    (A_ID == DPLL_A_ID) && (A_MODULE_NAME == DPLL_A_MODULE_NAME) && (A_CLOCK_ID == DPLL_A_CLOCK_ID) && (A_MODE == DPLL_A_MODE));
+static_assert((A_LOCK_STATUS == DPLL_A_LOCK_STATUS) && (A_TEMP == DPLL_A_TEMP) && (A_TYPE == DPLL_A_TYPE));
+static_assert(
+    (static_cast<uint32_t>(Mode::manual) == DPLL_MODE_MANUAL) && (static_cast<uint32_t>(Mode::automatic) == DPLL_MODE_AUTOMATIC));
 static_assert(static_cast<uint32_t>(LockStatus::unlocked) == DPLL_LOCK_STATUS_UNLOCKED);
 static_assert(static_cast<uint32_t>(LockStatus::locked) == DPLL_LOCK_STATUS_LOCKED);
 static_assert(static_cast<uint32_t>(LockStatus::locked_holdover_acquired) == DPLL_LOCK_STATUS_LOCKED_HO_ACQ);
@@ -54,21 +56,26 @@ static_assert(
     static_cast<uint32_t>(LockStatusError::fractional_frequency_offset_too_high) ==
     DPLL_LOCK_STATUS_ERROR_FRACTIONAL_FREQUENCY_OFFSET_TOO_HIGH);
 #        endif
-static_assert(static_cast<uint32_t>(Type::pps) == DPLL_TYPE_PPS && static_cast<uint32_t>(Type::eec) == DPLL_TYPE_EEC);
-static_assert(CMD_PIN_GET == DPLL_CMD_PIN_GET && CMD_PIN_SET == DPLL_CMD_PIN_SET && CMD_PIN_CREATE_NTF == DPLL_CMD_PIN_CREATE_NTF);
-static_assert(CMD_PIN_DELETE_NTF == DPLL_CMD_PIN_DELETE_NTF && CMD_PIN_CHANGE_NTF == DPLL_CMD_PIN_CHANGE_NTF);
-static_assert(A_PIN_ID == DPLL_A_PIN_ID && A_PIN_PARENT_ID == DPLL_A_PIN_PARENT_ID && A_PIN_MODULE_NAME == DPLL_A_PIN_MODULE_NAME);
-static_assert(A_PIN_CLOCK_ID == DPLL_A_PIN_CLOCK_ID && A_PIN_BOARD_LABEL == DPLL_A_PIN_BOARD_LABEL);
-static_assert(A_PIN_PANEL_LABEL == DPLL_A_PIN_PANEL_LABEL && A_PIN_PACKAGE_LABEL == DPLL_A_PIN_PACKAGE_LABEL);
-static_assert(A_PIN_TYPE == DPLL_A_PIN_TYPE && A_PIN_DIRECTION == DPLL_A_PIN_DIRECTION && A_PIN_FREQUENCY == DPLL_A_PIN_FREQUENCY);
-static_assert(A_PIN_FREQUENCY_SUPPORTED == DPLL_A_PIN_FREQUENCY_SUPPORTED && A_PIN_FREQUENCY_MIN == DPLL_A_PIN_FREQUENCY_MIN);
-static_assert(A_PIN_FREQUENCY_MAX == DPLL_A_PIN_FREQUENCY_MAX && A_PIN_PRIO == DPLL_A_PIN_PRIO && A_PIN_STATE == DPLL_A_PIN_STATE);
-static_assert(A_PIN_CAPABILITIES == DPLL_A_PIN_CAPABILITIES && A_PIN_PARENT_DEVICE == DPLL_A_PIN_PARENT_DEVICE);
-static_assert(A_PIN_PARENT_PIN == DPLL_A_PIN_PARENT_PIN && A_PIN_PHASE_ADJUST_MIN == DPLL_A_PIN_PHASE_ADJUST_MIN);
-static_assert(A_PIN_PHASE_ADJUST_MAX == DPLL_A_PIN_PHASE_ADJUST_MAX && A_PIN_PHASE_ADJUST == DPLL_A_PIN_PHASE_ADJUST);
+static_assert((static_cast<uint32_t>(Type::pps) == DPLL_TYPE_PPS) && (static_cast<uint32_t>(Type::eec) == DPLL_TYPE_EEC));
+static_assert(
+    (CMD_PIN_GET == DPLL_CMD_PIN_GET) && (CMD_PIN_SET == DPLL_CMD_PIN_SET) && (CMD_PIN_CREATE_NTF == DPLL_CMD_PIN_CREATE_NTF));
+static_assert((CMD_PIN_DELETE_NTF == DPLL_CMD_PIN_DELETE_NTF) && (CMD_PIN_CHANGE_NTF == DPLL_CMD_PIN_CHANGE_NTF));
+static_assert(
+    (A_PIN_ID == DPLL_A_PIN_ID) && (A_PIN_PARENT_ID == DPLL_A_PIN_PARENT_ID) && (A_PIN_MODULE_NAME == DPLL_A_PIN_MODULE_NAME));
+static_assert((A_PIN_CLOCK_ID == DPLL_A_PIN_CLOCK_ID) && (A_PIN_BOARD_LABEL == DPLL_A_PIN_BOARD_LABEL));
+static_assert((A_PIN_PANEL_LABEL == DPLL_A_PIN_PANEL_LABEL) && (A_PIN_PACKAGE_LABEL == DPLL_A_PIN_PACKAGE_LABEL));
+static_assert(
+    (A_PIN_TYPE == DPLL_A_PIN_TYPE) && (A_PIN_DIRECTION == DPLL_A_PIN_DIRECTION) && (A_PIN_FREQUENCY == DPLL_A_PIN_FREQUENCY));
+static_assert((A_PIN_FREQUENCY_SUPPORTED == DPLL_A_PIN_FREQUENCY_SUPPORTED) && (A_PIN_FREQUENCY_MIN == DPLL_A_PIN_FREQUENCY_MIN));
+static_assert(
+    (A_PIN_FREQUENCY_MAX == DPLL_A_PIN_FREQUENCY_MAX) && (A_PIN_PRIO == DPLL_A_PIN_PRIO) && (A_PIN_STATE == DPLL_A_PIN_STATE));
+static_assert((A_PIN_CAPABILITIES == DPLL_A_PIN_CAPABILITIES) && (A_PIN_PARENT_DEVICE == DPLL_A_PIN_PARENT_DEVICE));
+static_assert((A_PIN_PARENT_PIN == DPLL_A_PIN_PARENT_PIN) && (A_PIN_PHASE_ADJUST_MIN == DPLL_A_PIN_PHASE_ADJUST_MIN));
+static_assert((A_PIN_PHASE_ADJUST_MAX == DPLL_A_PIN_PHASE_ADJUST_MAX) && (A_PIN_PHASE_ADJUST == DPLL_A_PIN_PHASE_ADJUST));
 static_assert(A_PIN_PHASE_OFFSET == DPLL_A_PIN_PHASE_OFFSET);
 static_assert(A_PIN_FRACTIONAL_FREQUENCY_OFFSET == DPLL_A_PIN_FRACTIONAL_FREQUENCY_OFFSET);
-static_assert(static_cast<uint32_t>(PinType::mux) == DPLL_PIN_TYPE_MUX && static_cast<uint32_t>(PinType::ext) == DPLL_PIN_TYPE_EXT);
+static_assert(
+    (static_cast<uint32_t>(PinType::mux) == DPLL_PIN_TYPE_MUX) && (static_cast<uint32_t>(PinType::ext) == DPLL_PIN_TYPE_EXT));
 static_assert(static_cast<uint32_t>(PinType::synce_eth_port) == DPLL_PIN_TYPE_SYNCE_ETH_PORT);
 static_assert(static_cast<uint32_t>(PinType::int_oscillator) == DPLL_PIN_TYPE_INT_OSCILLATOR);
 static_assert(static_cast<uint32_t>(PinType::gnss) == DPLL_PIN_TYPE_GNSS);
@@ -80,8 +87,8 @@ static_assert(static_cast<uint32_t>(PinState::selectable) == DPLL_PIN_STATE_SELE
 static_assert(PIN_CAN_CHANGE_DIRECTION == DPLL_PIN_CAPABILITIES_DIRECTION_CAN_CHANGE);
 static_assert(PIN_CAN_CHANGE_PRIORITY == DPLL_PIN_CAPABILITIES_PRIORITY_CAN_CHANGE);
 static_assert(PIN_CAN_CHANGE_STATE == DPLL_PIN_CAPABILITIES_STATE_CAN_CHANGE);
-static_assert(FREQUENCY_1_HZ == DPLL_PIN_FREQUENCY_1_HZ && FREQUENCY_10_KHZ == DPLL_PIN_FREQUENCY_10_KHZ);
-static_assert(FREQUENCY_10_MHZ == DPLL_PIN_FREQUENCY_10_MHZ && PHASE_OFFSET_DIVIDER == DPLL_PHASE_OFFSET_DIVIDER);
+static_assert((FREQUENCY_1_HZ == DPLL_PIN_FREQUENCY_1_HZ) && (FREQUENCY_10_KHZ == DPLL_PIN_FREQUENCY_10_KHZ));
+static_assert((FREQUENCY_10_MHZ == DPLL_PIN_FREQUENCY_10_MHZ) && (PHASE_OFFSET_DIVIDER == DPLL_PHASE_OFFSET_DIVIDER));
 #    endif
 static_assert(NESTED == NLA_F_NESTED);
 #endif
@@ -365,7 +372,7 @@ struct Group
         if (!group) {
             return failure(group.error());
         }
-        if (group->name == MONITOR_GROUP && group->id.has_value()) {
+        if ((group->name == MONITOR_GROUP) && group->id.has_value()) {
             monitor = *group->id;
         }
         return success();
@@ -394,12 +401,13 @@ template <typename Attributes>
 
 [[nodiscard]] constexpr auto is_device_command(uint8_t const cmd) noexcept -> bool
 {
-    return cmd == CMD_DEVICE_GET || cmd == CMD_DEVICE_CREATE_NTF || cmd == CMD_DEVICE_DELETE_NTF || cmd == CMD_DEVICE_CHANGE_NTF;
+    return (cmd == CMD_DEVICE_GET) || (cmd == CMD_DEVICE_CREATE_NTF) || (cmd == CMD_DEVICE_DELETE_NTF) ||
+        (cmd == CMD_DEVICE_CHANGE_NTF);
 }
 
 [[nodiscard]] constexpr auto is_pin_command(uint8_t const cmd) noexcept -> bool
 {
-    return cmd == CMD_PIN_GET || cmd == CMD_PIN_CREATE_NTF || cmd == CMD_PIN_DELETE_NTF || cmd == CMD_PIN_CHANGE_NTF;
+    return (cmd == CMD_PIN_GET) || (cmd == CMD_PIN_CREATE_NTF) || (cmd == CMD_PIN_DELETE_NTF) || (cmd == CMD_PIN_CHANGE_NTF);
 }
 
 /// The command a message carries in its generic-netlink header when `wanted`
@@ -407,7 +415,7 @@ template <typename Attributes>
 template <typename Wanted>
 [[nodiscard]] auto command_of(std::span<uint8_t const> const message, Wanted const& wanted) noexcept -> std::optional<uint8_t>
 {
-    if (message.size() < GENL_HEADER || !wanted(message[netlink::MESSAGE_HEADER])) {
+    if ((message.size() < GENL_HEADER) || (!wanted(message[netlink::MESSAGE_HEADER]))) {
         return std::nullopt;
     }
     return message[netlink::MESSAGE_HEADER];
@@ -935,9 +943,9 @@ void DpllWatch::close() noexcept
 
 void DpllWatch::deliver(std::span<uint8_t const> const datagram, int64_t const now_ns)
 {
-    for (size_t at = 0; at + netlink::MESSAGE_HEADER <= datagram.size();) {
+    for (size_t at = 0; (at + netlink::MESSAGE_HEADER) <= datagram.size();) {
         size_t const length = netlink::load<uint32_t>(datagram, at + netlink::OFFSET_LENGTH);
-        if (length < netlink::MESSAGE_HEADER || length > datagram.size() - at) {
+        if ((length < netlink::MESSAGE_HEADER) || (length > (datagram.size() - at))) {
             return;  // a datagram that lies about its lengths is dropped from here on
         }
         auto const message = datagram.subspan(at, length);
@@ -977,7 +985,7 @@ void DpllWatch::lose(Loss const loss, std::error_code const error, int64_t const
 }
 
 auto DpllWatch::read_one(int64_t const now_ns) -> bool
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // MSG_TRUNC: a notification too big for the buffer is known to have
     // been cut, and is dropped whole rather than parsed in part.
     ssize_t const received = ::recv(fd_.get(), buffer_.data(), buffer_.size(), MSG_TRUNC);
@@ -990,7 +998,7 @@ auto DpllWatch::read_one(int64_t const now_ns) -> bool
         return true;
     }
     int const error = errno;
-    if (error == EAGAIN || error == EWOULDBLOCK) {
+    if ((error == EAGAIN) || (error == EWOULDBLOCK)) {
         return false;  // drained
     }
     if (error == EINTR) {

@@ -37,7 +37,7 @@ static_assert(sizeof(tc_mqprio_qopt) == 82, "tc_mqprio_qopt layout changed");
 static_assert(sizeof(tc_cbs_qopt) == 20, "tc_cbs_qopt layout changed");
 static_assert(sizeof(tc_etf_qopt) == 12, "tc_etf_qopt layout changed");
 static_assert(TC_QOPT_MAX_QUEUE == static_cast<int>(MAX_TRAFFIC_CLASSES), "TC_QOPT_MAX_QUEUE changed");
-static_assert(TC_QOPT_BITMASK + 1 == static_cast<int>(PRIO_MAP_SIZE), "TC_QOPT_BITMASK changed");
+static_assert((TC_QOPT_BITMASK + 1) == static_cast<int>(PRIO_MAP_SIZE), "TC_QOPT_BITMASK changed");
 
 /// Flags on a request that installs or replaces: create if absent,
 /// replace if present, and ask for an ack so a refusal is reportable
@@ -76,7 +76,7 @@ class Writer
     [[nodiscard]] auto reserve(std::size_t length) noexcept -> std::span<std::uint8_t>
     {
         auto const padded = align4(length);
-        if (overflowed_ || padded > out_.size() - used_) {
+        if (overflowed_ || (padded > (out_.size() - used_))) {
             overflowed_ = true;
             return {};
         }
@@ -180,7 +180,7 @@ auto write_tcmsg(std::span<std::uint8_t> at, int ifindex, std::uint32_t handle, 
 
 [[nodiscard]] auto validate_kind(std::string_view kind) noexcept -> Status
 {
-    if (kind.empty() || kind.size() > MAX_KIND_LENGTH) {
+    if (kind.empty() || (kind.size() > MAX_KIND_LENGTH)) {
         return failure(NetError::invalid_argument);
     }
     return success();
@@ -193,7 +193,7 @@ auto write_tcmsg(std::span<std::uint8_t> at, int ifindex, std::uint32_t handle, 
     if (qdisc.major == 0) {
         return failure(NetError::invalid_argument);
     }
-    if (qdisc.num_tc == 0 || qdisc.num_tc > MAX_TRAFFIC_CLASSES) {
+    if ((qdisc.num_tc == 0) || (qdisc.num_tc > MAX_TRAFFIC_CLASSES)) {
         return failure(NetError::invalid_argument);
     }
     auto const out_of_range = [&](std::uint8_t entry) { return entry >= qdisc.num_tc; };
@@ -302,8 +302,8 @@ auto build_replace_mqprio(std::span<std::uint8_t> out, int ifindex, MqprioQdisc 
         return forward_failure(status);
     }
     Writer writer{out};
-    if (!put_preamble(writer, RTM_NEWQDISC, REPLACE_FLAGS, seq, ifindex, make_handle(qdisc.major, 0), ROOT) ||
-        !put_kind(writer, "mqprio")) {
+    if ((!put_preamble(writer, RTM_NEWQDISC, REPLACE_FLAGS, seq, ifindex, make_handle(qdisc.major, 0), ROOT)) ||
+        (!put_kind(writer, "mqprio"))) {
         return failure(NetError::invalid_argument);
     }
     auto const qopt = to_qopt(qdisc);
@@ -320,8 +320,8 @@ auto build_replace_cbs(std::span<std::uint8_t> out, int ifindex, CbsQdisc const&
         return failure(NetError::invalid_argument);
     }
     Writer writer{out};
-    if (!put_preamble(writer, RTM_NEWQDISC, REPLACE_FLAGS, seq, ifindex, make_handle(qdisc.handle_major, 0), qdisc.parent) ||
-        !put_kind(writer, "cbs")) {
+    if ((!put_preamble(writer, RTM_NEWQDISC, REPLACE_FLAGS, seq, ifindex, make_handle(qdisc.handle_major, 0), qdisc.parent)) ||
+        (!put_kind(writer, "cbs"))) {
         return failure(NetError::invalid_argument);
     }
     // TCA_OPTIONS is a nest holding one TCA_CBS_PARMS, so it is built by
@@ -338,12 +338,12 @@ auto build_replace_etf(std::span<std::uint8_t> out, int ifindex, EtfQdisc const&
 {
     // TC_H_UNSPEC names no class, and sch_etf refuses a negative delta in
     // validate_input_params. Both are caught here rather than in a syscall.
-    if (qdisc.parent == UNSPEC || qdisc.delta_ns < 0) {
+    if ((qdisc.parent == UNSPEC) || (qdisc.delta_ns < 0)) {
         return failure(NetError::invalid_argument);
     }
     Writer writer{out};
     // Handle 0: nothing hangs off an etf, so the kernel may pick one.
-    if (!put_preamble(writer, RTM_NEWQDISC, REPLACE_FLAGS, seq, ifindex, 0, qdisc.parent) || !put_kind(writer, "etf")) {
+    if ((!put_preamble(writer, RTM_NEWQDISC, REPLACE_FLAGS, seq, ifindex, 0, qdisc.parent)) || (!put_kind(writer, "etf"))) {
         return failure(NetError::invalid_argument);
     }
     auto const qopt = to_qopt(qdisc);
@@ -361,7 +361,7 @@ auto build_replace_kind(std::span<std::uint8_t> out, int ifindex, std::uint32_t 
     }
     Writer writer{out};
     // Handle 0: let the kernel pick one, since nothing hangs off this.
-    if (!put_preamble(writer, RTM_NEWQDISC, REPLACE_FLAGS, seq, ifindex, 0, parent) || !put_kind(writer, kind)) {
+    if ((!put_preamble(writer, RTM_NEWQDISC, REPLACE_FLAGS, seq, ifindex, 0, parent)) || (!put_kind(writer, kind))) {
         return failure(NetError::invalid_argument);
     }
     return finish(writer);
@@ -399,13 +399,13 @@ namespace {
     }
     nlmsghdr header{};
     std::memcpy(&header, message.data(), NLMSGHDR_SIZE);
-    if (header.nlmsg_len < NLMSGHDR_SIZE + TCMSG_SIZE || header.nlmsg_len > message.size()) {
+    if ((header.nlmsg_len < (NLMSGHDR_SIZE + TCMSG_SIZE)) || (header.nlmsg_len > message.size())) {
         return failure(NetError::invalid_argument);
     }
     // A dump reply stream carries other message types; a reader must skip
     // them, so a well-formed non-qdisc message is reported distinguishably
     // from a malformed one.
-    if (header.nlmsg_type != RTM_NEWQDISC && header.nlmsg_type != RTM_DELQDISC) {
+    if ((header.nlmsg_type != RTM_NEWQDISC) && (header.nlmsg_type != RTM_DELQDISC)) {
         return failure(NetError::not_supported);
     }
     return success(header);
@@ -472,10 +472,10 @@ struct OptionsParameters
 auto parse_options_nest(std::span<std::uint8_t const> nest, OptionsParameters const& wanted, QdiscInfo& info) noexcept -> void
 {
     std::size_t at = 0;
-    while (at + RTATTR_SIZE <= nest.size()) {
+    while ((at + RTATTR_SIZE) <= nest.size()) {
         rtattr attribute{};
         std::memcpy(&attribute, nest.data() + at, RTATTR_SIZE);
-        if (attribute.rta_len < RTATTR_SIZE || at + attribute.rta_len > nest.size()) {
+        if ((attribute.rta_len < RTATTR_SIZE) || ((at + attribute.rta_len) > nest.size())) {
             return;
         }
         auto const payload = nest.subspan(at + RTATTR_SIZE, attribute.rta_len - RTATTR_SIZE);
@@ -512,13 +512,13 @@ auto apply_attribute(std::uint16_t type, std::span<std::uint8_t const> payload, 
         copy_kind(payload, info);
         return;
     }
-    if (type == TCA_OPTIONS && info.kind_name() == "cbs") {
+    if ((type == TCA_OPTIONS) && (info.kind_name() == "cbs")) {
         parse_options_nest(payload, CBS_PARAMETERS, info);
     }
     if ((type == TCA_OPTIONS) && (info.kind_name() == "etf")) {
         parse_options_nest(payload, ETF_PARAMETERS, info);
     }
-    if (type == TCA_OPTIONS && info.kind_name() == "mqprio" && payload.size() >= sizeof(tc_mqprio_qopt)) {
+    if ((type == TCA_OPTIONS) && (info.kind_name() == "mqprio") && (payload.size() >= sizeof(tc_mqprio_qopt))) {
         store_mqprio_params(payload, info);
     }
 }
@@ -530,10 +530,10 @@ auto apply_attribute(std::uint16_t type, std::span<std::uint8_t const> payload, 
 auto parse_attributes(std::span<std::uint8_t const> attributes, QdiscInfo& info) noexcept -> void
 {
     std::size_t at = 0;
-    while (at + RTATTR_SIZE <= attributes.size()) {
+    while ((at + RTATTR_SIZE) <= attributes.size()) {
         rtattr attribute{};
         std::memcpy(&attribute, attributes.data() + at, RTATTR_SIZE);
-        if (attribute.rta_len < RTATTR_SIZE || at + attribute.rta_len > attributes.size()) {
+        if ((attribute.rta_len < RTATTR_SIZE) || ((at + attribute.rta_len) > attributes.size())) {
             return;
         }
         apply_attribute(attribute.rta_type, attributes.subspan(at + RTATTR_SIZE, attribute.rta_len - RTATTR_SIZE), info);
@@ -561,7 +561,7 @@ auto parse_attributes(std::span<std::uint8_t const> attributes, QdiscInfo& info)
     -> std::span<std::uint8_t const>
 {
     auto const offset = NLMSGHDR_SIZE + ack_tlv_offset(header, error);
-    if (offset >= header.nlmsg_len || header.nlmsg_len > message.size()) {
+    if ((offset >= header.nlmsg_len) || (header.nlmsg_len > message.size())) {
         return {};
     }
     return message.subspan(offset, header.nlmsg_len - offset);
@@ -570,10 +570,10 @@ auto parse_attributes(std::span<std::uint8_t const> attributes, QdiscInfo& info)
 auto extract_ack_message(std::span<std::uint8_t const> payload, AckResult& result) noexcept -> void
 {
     std::size_t at = 0;
-    while (at + RTATTR_SIZE <= payload.size()) {
+    while ((at + RTATTR_SIZE) <= payload.size()) {
         rtattr attribute{};
         std::memcpy(&attribute, payload.data() + at, RTATTR_SIZE);
-        if (attribute.rta_len < RTATTR_SIZE || at + attribute.rta_len > payload.size()) {
+        if ((attribute.rta_len < RTATTR_SIZE) || ((at + attribute.rta_len) > payload.size())) {
             return;
         }
         if (attribute.rta_type == NLMSGERR_ATTR_MSG) {
@@ -610,14 +610,14 @@ struct ErrorReply
 
 [[nodiscard]] auto read_error_reply(std::span<std::uint8_t const> message) noexcept -> StatusValue<ErrorReply>
 {
-    if (message.size() < NLMSGHDR_SIZE + sizeof(nlmsgerr)) {
+    if (message.size() < (NLMSGHDR_SIZE + sizeof(nlmsgerr))) {
         return failure(NetError::invalid_argument);
     }
     ErrorReply reply{};
     std::memcpy(&reply.header, message.data(), NLMSGHDR_SIZE);
     std::memcpy(&reply.error, message.data() + NLMSGHDR_SIZE, sizeof(reply.error));
-    if (reply.header.nlmsg_type != NLMSG_ERROR || reply.header.nlmsg_len > message.size() ||
-        reply.header.nlmsg_len < NLMSGHDR_SIZE + sizeof(nlmsgerr)) {
+    if ((reply.header.nlmsg_type != NLMSG_ERROR) || (reply.header.nlmsg_len > message.size()) ||
+        (reply.header.nlmsg_len < (NLMSGHDR_SIZE + sizeof(nlmsgerr)))) {
         return failure(NetError::invalid_argument);
     }
     return success(reply);
@@ -669,7 +669,7 @@ constexpr int MAX_ACK_READS = 16;
 [[nodiscard]] auto dump_outcome(std::span<std::uint8_t const> message) noexcept -> StatusValue<bool>
 {
     int value = 0;
-    if (message.size() < NLMSGHDR_SIZE + sizeof(value)) {
+    if (message.size() < (NLMSGHDR_SIZE + sizeof(value))) {
         return true;  // a bare NLMSG_DONE, as older kernels send
     }
     std::memcpy(&value, message.data() + NLMSGHDR_SIZE, sizeof(value));
@@ -683,7 +683,7 @@ constexpr int MAX_ACK_READS = 16;
 /// caller can tell "the kernel did not answer" from "the socket broke".
 [[nodiscard]] auto recv_failure() noexcept -> std::error_code
 {
-    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+    if ((errno == EAGAIN) || (errno == EWOULDBLOCK)) {
         return std::make_error_code(std::errc::timed_out);
     }
     return make_error_code(NetError::receive_failed);
@@ -794,13 +794,13 @@ auto TcClient::find_ack(std::span<std::uint8_t const> reply, std::uint32_t seq) 
     -> std::optional<std::span<std::uint8_t const>>
 {
     std::size_t at = 0;
-    while (at + NLMSGHDR_SIZE <= reply.size()) {
+    while ((at + NLMSGHDR_SIZE) <= reply.size()) {
         nlmsghdr header{};
         std::memcpy(&header, reply.data() + at, NLMSGHDR_SIZE);
-        if (header.nlmsg_len < NLMSGHDR_SIZE || at + header.nlmsg_len > reply.size()) {
+        if ((header.nlmsg_len < NLMSGHDR_SIZE) || ((at + header.nlmsg_len) > reply.size())) {
             return std::nullopt;
         }
-        if (header.nlmsg_seq == seq && header.nlmsg_type == NLMSG_ERROR) {
+        if ((header.nlmsg_seq == seq) && (header.nlmsg_type == NLMSG_ERROR)) {
             return reply.subspan(at, header.nlmsg_len);
         }
         at += align4(header.nlmsg_len);
@@ -902,12 +902,12 @@ auto TcClient::consider_reply(std::span<std::uint8_t const> message, DumpFilter 
     // group is a one-line change somebody will make, and because the
     // consequence of getting it wrong -- reading another listener's qdisc
     // as our own read-back -- is silent.
-    if (header.nlmsg_seq != filter.seq || header.nlmsg_pid != filter.port_id) {
+    if ((header.nlmsg_seq != filter.seq) || (header.nlmsg_pid != filter.port_id)) {
         return;
     }
     auto const info = parse_qdisc(message);
     // A dump stream carries other message types; skipping them is correct.
-    if (!info || info->ifindex != filter.ifindex || info->parent != filter.parent) {
+    if ((!info) || (info->ifindex != filter.ifindex) || (info->parent != filter.parent)) {
         return;
     }
     match = DumpMatch{.info = *info, .matched = true};
@@ -918,7 +918,7 @@ auto TcClient::scan_dump_message(std::span<std::uint8_t const> message, DumpFilt
 {
     nlmsghdr header{};
     std::memcpy(&header, message.data(), NLMSGHDR_SIZE);
-    if (header.nlmsg_seq == filter.seq && header.nlmsg_type == NLMSG_ERROR) {
+    if ((header.nlmsg_seq == filter.seq) && (header.nlmsg_type == NLMSG_ERROR)) {
         // The kernel refused the dump. Skipped as "another message type"
         // this would leave the read waiting out SO_RCVTIMEO for an
         // NLMSG_DONE that never comes, and the caller told timed_out for
@@ -938,14 +938,14 @@ auto TcClient::scan_dump_message(std::span<std::uint8_t const> message, DumpFilt
 auto TcClient::scan_dump_chunk(std::span<std::uint8_t const> chunk, DumpFilter const& filter, DumpMatch& match) -> StatusValue<bool>
 {
     std::size_t at = 0;
-    while (at + NLMSGHDR_SIZE <= chunk.size()) {
+    while ((at + NLMSGHDR_SIZE) <= chunk.size()) {
         nlmsghdr header{};
         std::memcpy(&header, chunk.data() + at, NLMSGHDR_SIZE);
-        if (header.nlmsg_len < NLMSGHDR_SIZE || at + header.nlmsg_len > chunk.size()) {
+        if ((header.nlmsg_len < NLMSGHDR_SIZE) || ((at + header.nlmsg_len) > chunk.size())) {
             return false;
         }
         auto const done = scan_dump_message(chunk.subspan(at, header.nlmsg_len), filter, match);
-        if (!done || *done) {
+        if ((!done) || *done) {
             return done;
         }
         at += align4(header.nlmsg_len);

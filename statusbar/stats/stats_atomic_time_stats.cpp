@@ -27,7 +27,7 @@ constexpr uint64_t max_exact_square_root = 3'037'000'499U;
 }  // namespace
 
 auto AtomicTimeStatsBase::update_atomics(int64_t value_ns) noexcept -> void
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     count_.fetch_add(1, std::memory_order_relaxed);
     sum_ns_.fetch_add(value_ns, std::memory_order_relaxed);
 
@@ -56,11 +56,11 @@ auto AtomicTimeStatsBase::update_atomics(int64_t value_ns) noexcept -> void
     }
 
     int64_t current_min = min_ns_.load(std::memory_order_relaxed);
-    while (value_ns < current_min && !min_ns_.compare_exchange_weak(current_min, value_ns, std::memory_order_relaxed)) {
+    while ((value_ns < current_min) && (!min_ns_.compare_exchange_weak(current_min, value_ns, std::memory_order_relaxed))) {
     }
 
     int64_t current_max = max_ns_.load(std::memory_order_relaxed);
-    while (value_ns > current_max && !max_ns_.compare_exchange_weak(current_max, value_ns, std::memory_order_relaxed)) {
+    while ((value_ns > current_max) && (!max_ns_.compare_exchange_weak(current_max, value_ns, std::memory_order_relaxed))) {
     }
 }
 

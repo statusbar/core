@@ -339,7 +339,7 @@ TEST(realtime_base, lock_future_makes_the_present_resident_and_lets_the_future_f
 
     auto const locked = realtime::lock_memory_ex(true);
     if (!locked) {
-        EXPECT_TRUE(locked.error_code == EPERM || locked.error_code == ENOMEM);
+        EXPECT_TRUE((locked.error_code == EPERM) || (locked.error_code == ENOMEM));
         (void)munmap(present, pages * page);
         SKIP("mlockall is not permitted here (RLIMIT_MEMLOCK / CAP_IPC_LOCK)");
     }

@@ -82,7 +82,7 @@ auto write_full(int fd, void const* buf, size_t n) noexcept -> Status
 
 auto Writer::create(std::filesystem::path const& path, std::span<ColumnSpec const> schema, WriterConfig const& cfg)
     -> StatusValue<Writer>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     auto resolved = resolve_schema(schema);
     if (resolved.row_size == 0) {
         return std::unexpected{make_error_code(ColbinError::invalid_schema)};
@@ -197,7 +197,7 @@ auto Writer::create(std::filesystem::path const& path, std::span<ColumnSpec cons
     uint64_t mapped_size = cfg.preallocate
         ? cap_rounded
         : round_up(std::max<uint64_t>(cfg.initial_capacity_bytes, cur_size + resolved.row_size), page);
-    if (mapped_size < cur_size + resolved.row_size || mapped_size > cap_rounded) {
+    if ((mapped_size < (cur_size + resolved.row_size)) || (mapped_size > cap_rounded)) {
         ::close(fd);
         return std::unexpected{make_error_code(ColbinError::capacity_exceeded)};
     }
@@ -216,7 +216,7 @@ auto Writer::create(std::filesystem::path const& path, std::span<ColumnSpec cons
             // posix_fallocate is Linux-only here; other platforms get the
             // sparse mapping (host-side test builds, not the deployed target).
             int const rc = ::posix_fallocate(fd, 0, static_cast<off_t>(mapped_size));
-            if (rc != 0 && rc != EOPNOTSUPP && rc != ENOSYS) {
+            if ((rc != 0) && (rc != EOPNOTSUPP) && (rc != ENOSYS)) {
                 ::close(fd);
                 return std::unexpected{std::error_code{rc, std::generic_category()}};
             }
@@ -385,7 +385,7 @@ auto Writer::write_row(std::span<uint8_t const> row) noexcept -> Status
     if (row.size() != row_size_) {
         return failure(make_error_code(ColbinError::invalid_schema));
     }
-    if (cursor_ + row_size_ > mapped_size_) [[unlikely]] {
+    if ((cursor_ + row_size_) > mapped_size_) [[unlikely]] {
         if (fixed_capacity_) {
             // Preallocate mode: the region is fixed; never mremap on the hot
             // path. The caller sized max_capacity_bytes for the run.

@@ -134,7 +134,7 @@ TEST(monotonic_raw_tracker, told_samples_on_a_line_recover_its_rate_and_offset)
         EXPECT_TRUE(push(tracker, raw, mono));
     }
     auto const published = line.consume();
-    EXPECT_TRUE(published.rate > 1.00049 && published.rate < 1.00051);
+    EXPECT_TRUE((published.rate > 1.00049) && (published.rate < 1.00051));
     // The line reproduces the samples it was fitted to, and extrapolates a
     // second ahead to within the slope's resolution.
     int64_t const raw = LONG_UPTIME_NS + 1'500'000'000LL;
@@ -257,8 +257,8 @@ TEST(monotonic_raw_tracker, a_rate_that_moved_within_the_window_raises_the_drift
     }
     // The halves differ by 2000 ppm and the fit itself sits between them,
     // off rate one: both come on top of the frequency correction's range.
-    EXPECT_TRUE(line.quality().drift_bound_ppb >= MonotonicRawTracker::DEFAULT_DRIFT_BOUND_PPB + uint32_t{1'900'000});
-    EXPECT_TRUE(line.quality().drift_bound_ppb <= MonotonicRawTracker::DEFAULT_DRIFT_BOUND_PPB + uint32_t{4'200'000});
+    EXPECT_TRUE(line.quality().drift_bound_ppb >= (MonotonicRawTracker::DEFAULT_DRIFT_BOUND_PPB + uint32_t{1'900'000}));
+    EXPECT_TRUE(line.quality().drift_bound_ppb <= (MonotonicRawTracker::DEFAULT_DRIFT_BOUND_PPB + uint32_t{4'200'000}));
 }
 
 TEST(monotonic_raw_tracker, a_line_far_from_rate_one_may_move_by_as_much_as_it_is_off)

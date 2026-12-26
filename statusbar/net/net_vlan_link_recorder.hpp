@@ -69,7 +69,7 @@ class VlanRecorder final : public VlanControl
     [[nodiscard]] auto registered(int parent_ifindex, std::uint16_t vid) const noexcept -> bool
     {
         return std::ranges::any_of(requests_, [&](Request const& request) {
-            return request.operation == Operation::add_vlan && request.parent_ifindex == parent_ifindex && request.vid == vid;
+            return (request.operation == Operation::add_vlan) && (request.parent_ifindex == parent_ifindex) && (request.vid == vid);
         });
     }
 

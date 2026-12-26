@@ -86,7 +86,7 @@ TEST(any_ethernet_port, rawnet_round_trips_a_frame_on_loopback)
 
     // Loopback may deliver more than one copy; find ours.
     bool found = false;
-    for (int attempt = 0; attempt < 200 && !found; ++attempt) {
+    for (int attempt = 0; (attempt < 200) && (!found); ++attempt) {
         auto rx = port.rx_start();
         EXPECT_TRUE(rx.has_value());
         if (!rx.has_value()) {
@@ -103,7 +103,7 @@ TEST(any_ethernet_port, rawnet_round_trips_a_frame_on_loopback)
             continue;
         }
         auto const& frame = (*rx)->buffer;
-        if (frame.size() == 14 + payload.size() && frame[12] == 0x22 && frame[13] == 0xF0 &&
+        if ((frame.size() == (14 + payload.size())) && (frame[12] == 0x22) && (frame[13] == 0xF0) &&
             std::equal(payload.begin(), payload.end(), frame.begin() + 14)) {
             ieee::EthernetFrame seen{};
             (void)ieee::load_unchecked(frame, &seen);
@@ -170,7 +170,7 @@ TEST(any_ethernet_port, a_ring_backend_shares_state_between_tx_and_rx_or_is_not_
         if (status.has_value()) {
             // A privileged Linux run: the backend opened. It is one socket.
             EXPECT_TRUE(port.valid());
-            EXPECT_TRUE(port.backend().has_value() && *port.backend() == backend);
+            EXPECT_TRUE(port.backend().has_value() && (*port.backend() == backend));
             EXPECT_FALSE(port.tx_rx_independent());
             EXPECT_FALSE(port.honours_launch_time());  // opened with no xdp_tx_launch_time
             EXPECT_TRUE(port.describe().starts_with(ethernet_backend_name(backend)));

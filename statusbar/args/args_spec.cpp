@@ -97,7 +97,7 @@ auto ArgumentSpecs::find_unknown_keys(toml::Table const& root) const -> std::vec
 void ArgumentSpecs::populate_defaults(toml::Table& root, bool include_all) const
 {
     for (auto const& spec : specs_) {
-        if (spec.default_value.empty() && !include_all) {
+        if (spec.default_value.empty() && (!include_all)) {
             continue;  // No default value and not including all
         }
         // Only set if not already present in config

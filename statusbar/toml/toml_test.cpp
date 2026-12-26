@@ -51,7 +51,7 @@ TEST(toml_value, float_construction)
 {
     Value v{3.14};
     EXPECT_TRUE(v.is_float());
-    EXPECT_TRUE(*v.as_float() > 3.13 && *v.as_float() < 3.15);
+    EXPECT_TRUE((*v.as_float() > 3.13) && (*v.as_float() < 3.15));
 }
 
 TEST(toml_value, boolean_construction)
@@ -75,7 +75,7 @@ TEST(toml_value, integer_to_float_conversion)
     Value v{100};
     auto f = v.as_float();
     EXPECT_TRUE(f.has_value());
-    EXPECT_TRUE(*f > 99.9 && *f < 100.1);
+    EXPECT_TRUE((*f > 99.9) && (*f < 100.1));
 }
 
 //
@@ -264,7 +264,7 @@ TEST(toml_parser, float_value)
     EXPECT_TRUE(result.has_value());
     auto v = result->get("pi")->as_float();
     EXPECT_TRUE(v.has_value());
-    EXPECT_TRUE(*v > 3.14 && *v < 3.15);
+    EXPECT_TRUE((*v > 3.14) && (*v < 3.15));
 }
 
 TEST(toml_parser, scientific_float)
@@ -273,7 +273,7 @@ TEST(toml_parser, scientific_float)
     EXPECT_TRUE(result.has_value());
     auto v = result->get("value")->as_float();
     EXPECT_TRUE(v.has_value());
-    EXPECT_TRUE(*v > 999999 && *v < 1000001);
+    EXPECT_TRUE((*v > 999999) && (*v < 1000001));
 }
 
 TEST(toml_parser, boolean_true)
@@ -473,7 +473,7 @@ TEST(toml_quoted_dotted_key, a_quoted_table_name_is_one_table)
 
     auto const* port = result->get("port");
     EXPECT_TRUE(port != nullptr);
-    if (port == nullptr || port->as_table() == nullptr) {
+    if ((port == nullptr) || (port->as_table() == nullptr)) {
         return;
     }
     // Exactly one key, spelled with its dot, and no phantom "eth0" level.
@@ -483,7 +483,7 @@ TEST(toml_quoted_dotted_key, a_quoted_table_name_is_one_table)
 
     auto const* iface = port->as_table()->get("eth0.100");
     EXPECT_TRUE(iface != nullptr);
-    if (iface != nullptr && iface->as_table() != nullptr) {
+    if ((iface != nullptr) && (iface->as_table() != nullptr)) {
         EXPECT_EQ(*iface->as_table()->get("vlan")->as_integer(), 100);
     }
 }
@@ -538,7 +538,7 @@ TEST(toml_quoted_dotted_key, quoting_makes_a_different_document)
     auto bare = parse("[port.eth0.100]\nvlan = 100\n");
     EXPECT_TRUE(quoted.has_value());
     EXPECT_TRUE(bare.has_value());
-    if (!quoted || !bare) {
+    if ((!quoted) || (!bare)) {
         return;
     }
 
@@ -559,16 +559,16 @@ TEST(toml_quoted_dotted_key, a_bare_and_a_quoted_segment_mix_in_one_header)
         return;
     }
     auto const* a = result->get("a");
-    EXPECT_TRUE(a != nullptr && a->as_table() != nullptr);
-    if (a == nullptr || a->as_table() == nullptr) {
+    EXPECT_TRUE((a != nullptr) && (a->as_table() != nullptr));
+    if ((a == nullptr) || (a->as_table() == nullptr)) {
         return;
     }
     auto const* bc = a->as_table()->get("b.c");
-    EXPECT_TRUE(bc != nullptr && bc->as_table() != nullptr);
-    if (bc != nullptr && bc->as_table() != nullptr) {
+    EXPECT_TRUE((bc != nullptr) && (bc->as_table() != nullptr));
+    if ((bc != nullptr) && (bc->as_table() != nullptr)) {
         auto const* d = bc->as_table()->get("d");
-        EXPECT_TRUE(d != nullptr && d->as_table() != nullptr);
-        if (d != nullptr && d->as_table() != nullptr) {
+        EXPECT_TRUE((d != nullptr) && (d->as_table() != nullptr));
+        if ((d != nullptr) && (d->as_table() != nullptr)) {
             EXPECT_EQ(*d->as_table()->get("v")->as_integer(), 1);
         }
     }
@@ -591,8 +591,8 @@ TEST(toml_quoted_dotted_key, a_quoted_dotted_key_in_an_inline_table_stays_one_ke
     EXPECT_TRUE(result.has_value());
     if (result) {
         auto const* x = result->get("x");
-        EXPECT_TRUE(x != nullptr && x->as_table() != nullptr);
-        if (x != nullptr && x->as_table() != nullptr) {
+        EXPECT_TRUE((x != nullptr) && (x->as_table() != nullptr));
+        if ((x != nullptr) && (x->as_table() != nullptr)) {
             EXPECT_TRUE(x->as_table()->contains("a.b"));
             EXPECT_FALSE(x->as_table()->contains("a"));
         }
@@ -609,7 +609,7 @@ TEST(toml_quoted_dotted_key, an_array_of_tables_can_be_named_with_a_dot)
     if (result) {
         auto const* v = result->get("eth0.100");
         EXPECT_TRUE(v != nullptr);
-        if (v != nullptr && v->as_array() != nullptr) {
+        if ((v != nullptr) && (v->as_array() != nullptr)) {
             EXPECT_EQ(v->as_array()->size(), 2U);
             EXPECT_EQ(*(*v->as_array())[1].as_table()->get("x")->as_integer(), 2);
         }
@@ -667,8 +667,8 @@ TEST(toml_array_subtable, a_sub_table_attaches_to_the_last_element)
     if (second != nullptr) {
         EXPECT_EQ(*second->get("x")->as_integer(), 2);
         auto const* extra = second->get("extra");
-        EXPECT_TRUE(extra != nullptr && extra->as_table() != nullptr);
-        if (extra != nullptr && extra->as_table() != nullptr) {
+        EXPECT_TRUE((extra != nullptr) && (extra->as_table() != nullptr));
+        if ((extra != nullptr) && (extra->as_table() != nullptr)) {
             EXPECT_EQ(*extra->as_table()->get("v")->as_integer(), 9);
         }
     }
@@ -693,8 +693,8 @@ TEST(toml_array_subtable, values_after_the_sub_table_header_land_in_the_sub_tabl
     EXPECT_TRUE(result.has_value());
     if (result) {
         auto const* a = (*result->get("s")->as_array())[0].as_table()->get("a");
-        EXPECT_TRUE(a != nullptr && a->as_table() != nullptr);
-        if (a != nullptr && a->as_table() != nullptr) {
+        EXPECT_TRUE((a != nullptr) && (a->as_table() != nullptr));
+        if ((a != nullptr) && (a->as_table() != nullptr)) {
             EXPECT_EQ(a->as_table()->size(), 2U);
             EXPECT_EQ(*a->as_table()->get("two")->as_integer(), 2);
         }
@@ -716,12 +716,12 @@ TEST(toml_array_subtable, an_array_of_tables_nests_under_an_array_of_tables)
     }
     auto const* outer = result->get("s")->as_array();
     EXPECT_TRUE(outer != nullptr);
-    if (outer == nullptr || outer->size() != 1) {
+    if ((outer == nullptr) || (outer->size() != 1)) {
         return;
     }
     auto const* inner = (*outer)[0].as_table()->get("t");
-    EXPECT_TRUE(inner != nullptr && inner->as_array() != nullptr);
-    if (inner != nullptr && inner->as_array() != nullptr) {
+    EXPECT_TRUE((inner != nullptr) && (inner->as_array() != nullptr));
+    if ((inner != nullptr) && (inner->as_array() != nullptr)) {
         EXPECT_EQ(inner->as_array()->size(), 2U);
         EXPECT_EQ(*(*inner->as_array())[1].as_table()->get("v")->as_integer(), 2);
     }
@@ -737,13 +737,13 @@ TEST(toml_array_subtable, a_deeper_path_descends_through_two_arrays)
     if (result) {
         auto const* s = result->get("s")->as_array();
         EXPECT_TRUE(s != nullptr);
-        if (s != nullptr && s->size() == 1) {
+        if ((s != nullptr) && (s->size() == 1)) {
             auto const* t = (*s)[0].as_table()->get("t")->as_array();
             EXPECT_TRUE(t != nullptr);
-            if (t != nullptr && t->size() == 1) {
+            if ((t != nullptr) && (t->size() == 1)) {
                 auto const* leaf = (*t)[0].as_table()->get("leaf");
-                EXPECT_TRUE(leaf != nullptr && leaf->as_table() != nullptr);
-                if (leaf != nullptr && leaf->as_table() != nullptr) {
+                EXPECT_TRUE((leaf != nullptr) && (leaf->as_table() != nullptr));
+                if ((leaf != nullptr) && (leaf->as_table() != nullptr)) {
                     EXPECT_EQ(*leaf->as_table()->get("v")->as_integer(), 5);
                 }
             }
@@ -1083,7 +1083,7 @@ TEST(toml_parse_edge, float_with_exponent)
     EXPECT_TRUE(result.has_value());
     auto f = result->get("f")->as_float();
     EXPECT_TRUE(f.has_value());
-    EXPECT_TRUE(*f > 6.0e23 && *f < 6.1e23);
+    EXPECT_TRUE((*f > 6.0e23) && (*f < 6.1e23));
 }
 
 TEST(toml_parse_edge, float_with_negative_exponent)
@@ -1092,7 +1092,7 @@ TEST(toml_parse_edge, float_with_negative_exponent)
     EXPECT_TRUE(result.has_value());
     auto f = result->get("f")->as_float();
     EXPECT_TRUE(f.has_value());
-    EXPECT_TRUE(*f > 0.9e-10 && *f < 1.1e-10);
+    EXPECT_TRUE((*f > 0.9e-10) && (*f < 1.1e-10));
 }
 
 TEST(toml_parse_edge, positive_infinity)
@@ -1328,7 +1328,7 @@ TEST(toml_error, number_overflow)
 TEST(toml_error, invalid_unicode_codepoint)
 {
     std::error_code ec = TomlError::invalid_unicode_codepoint;
-    EXPECT_TRUE(ec.message().find("unicode") != std::string::npos || ec.message().find("surrogate") != std::string::npos);
+    EXPECT_TRUE((ec.message().find("unicode") != std::string::npos) || (ec.message().find("surrogate") != std::string::npos));
 }
 
 //

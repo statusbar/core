@@ -35,14 +35,14 @@ struct BoundedDeltaTime
     /// Whether any accuracy is claimed at all
     [[nodiscard]] constexpr auto is_bounded() const noexcept -> bool
     {
-        return accuracy >= Nanoseconds::zero() && accuracy != UNBOUNDED_ACCURACY;
+        return (accuracy >= Nanoseconds::zero()) && (accuracy != UNBOUNDED_ACCURACY);
     }
 
     /// Whether the worst-case error is within @p limit.
     /// @param limit The largest error the caller can tolerate
     [[nodiscard]] constexpr auto within(Nanoseconds const limit) const noexcept -> bool
     {
-        return is_bounded() && accuracy <= limit;
+        return is_bounded() && (accuracy <= limit);
     }
 
     auto operator==(BoundedDeltaTime const&) const noexcept -> bool = default;
@@ -55,7 +55,7 @@ template <ClockType ClockT>
 [[nodiscard]] constexpr auto operator-(BoundedTime<ClockT> const b, BoundedTime<ClockT> const a) noexcept -> BoundedDeltaTime
 {
     std::optional<Nanoseconds> const d = checked_subtract(b.time.time_since_epoch(), a.time.time_since_epoch());
-    bool const same_timeline = d.has_value() && b.epoch == a.epoch;
+    bool const same_timeline = d.has_value() && (b.epoch == a.epoch);
     return {
         .value = d.value_or(Nanoseconds::zero()),
         .accuracy = same_timeline ? detail::add_accuracy(a.accuracy, b.accuracy) : UNBOUNDED_ACCURACY};

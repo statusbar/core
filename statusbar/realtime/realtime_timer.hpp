@@ -96,7 +96,7 @@ class Timer : public TimerBase
     /// Returns false if shutdown was requested before the adapter became ready.
     [[nodiscard]] auto wait_until_ready() -> bool override
     {
-        while (should_run() && !schedule_.is_ready()) {
+        while (should_run() && (!schedule_.is_ready())) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
         return should_run();

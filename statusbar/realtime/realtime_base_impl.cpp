@@ -42,7 +42,7 @@ auto append_all(int const fd, std::string& out) -> bool
         if (r == 0) {
             return true;
         }
-        if (r < 0 && errno != EINTR) {
+        if ((r < 0) && (errno != EINTR)) {
             return false;
         }
         if (r > 0) {
@@ -121,7 +121,7 @@ prefault_stack_4096(size_t remaining_bytes) noexcept -> void
     if (!detail::read_all("/proc/version", version)) {
         return false;
     }
-    return version.find("PREEMPT_RT") != std::string::npos || version.find("PREEMPT RT") != std::string::npos;
+    return (version.find("PREEMPT_RT") != std::string::npos) || (version.find("PREEMPT RT") != std::string::npos);
 #else
     return false;
 #endif
@@ -136,7 +136,7 @@ prefault_stack_4096(size_t remaining_bytes) noexcept -> void
     if (!detail::read_all("/sys/devices/system/cpu/isolated", isolated)) {
         return std::nullopt;
     }
-    while (!isolated.empty() && (std::isspace(isolated.back()) != 0)) {
+    while ((!isolated.empty()) && (std::isspace(isolated.back()) != 0)) {
         isolated.pop_back();
     }
     return isolated;
@@ -235,7 +235,7 @@ auto warn_if_not_isolated(int const cpu) -> void
         return;
     }
     // Simple check: see if the CPU number appears in the isolated list.
-    if (isolated->empty() || isolated->find(std::to_string(cpu)) == std::string::npos) {
+    if (isolated->empty() || (isolated->find(std::to_string(cpu)) == std::string::npos)) {
         logging::console().warning(
             "Warning: CPU{} is not isolated. Consider adding isolcpus={} to kernel boot parameters.", cpu, cpu);
     }

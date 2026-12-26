@@ -115,8 +115,8 @@ auto at_offset(std::byte const* base, size_t offset) noexcept -> T const*
 template <typename Key, typename Leaf>
 struct FlatTrieImageLayout
 {
-    static_assert(std::is_trivially_copyable_v<Key> && alignof(Key) <= 8);
-    static_assert(std::is_trivially_copyable_v<Leaf> && alignof(Leaf) <= 8);
+    static_assert(std::is_trivially_copyable_v<Key> && (alignof(Key) <= 8));
+    static_assert(std::is_trivially_copyable_v<Leaf> && (alignof(Leaf) <= 8));
 
     static constexpr size_t image_align = 8;
 
@@ -151,8 +151,8 @@ struct FlatTrieImageLayout
 template <typename Key, typename Leaf>
 class FlatTrieBuilder
 {
-    static_assert(std::is_trivially_copyable_v<Key> && alignof(Key) <= 8);
-    static_assert(std::is_trivially_copyable_v<Leaf> && alignof(Leaf) <= 8);
+    static_assert(std::is_trivially_copyable_v<Key> && (alignof(Key) <= 8));
+    static_assert(std::is_trivially_copyable_v<Leaf> && (alignof(Leaf) <= 8));
 
   public:
     enum class Insert : uint8_t
@@ -180,8 +180,8 @@ class FlatTrieBuilder
     /// storage_align) and initializes the root. max_nodes must be >= 1.
     /// The builder borrows the storage; the caller keeps it alive.
     FlatTrieBuilder(std::span<std::byte> storage, size_t max_nodes, size_t max_edges) noexcept
-    {
-        assert(max_nodes >= 1 && max_nodes < flat_trie_detail::NO_INDEX);
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+        assert((max_nodes >= 1) && (max_nodes < flat_trie_detail::NO_INDEX));
         assert(max_edges < flat_trie_detail::NO_INDEX);
         assert(storage.size() >= storage_size(max_nodes, max_edges));
         assert((std::bit_cast<uintptr_t>(storage.data()) % storage_align) == 0);
@@ -205,8 +205,8 @@ class FlatTrieBuilder
     /// new capacities) — the relocation path for growing a trie.
     FlatTrieBuilder(std::span<std::byte> storage, size_t max_nodes, size_t max_edges, FlatTrieBuilder const& from) noexcept
         : FlatTrieBuilder(storage, max_nodes, max_edges)
-    {
-        assert(from.node_count_ <= max_nodes && from.edge_count_ <= max_edges);
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+        assert((from.node_count_ <= max_nodes) && (from.edge_count_ <= max_edges));
         node_count_ = from.node_count_;
         edge_count_ = from.edge_count_;
         std::memcpy(edge_key_, from.edge_key_, edge_count_ * sizeof(Key));
@@ -226,7 +226,7 @@ class FlatTrieBuilder
     /// already has one (first mapping wins); `full` (with the trie
     /// untouched) when finishing the insert could exceed a capacity.
     [[nodiscard]] auto insert(std::span<Key const> keys, Leaf leaf) noexcept -> Insert
-    {
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         uint32_t node = 0;
         size_t depth = 0;
         while (depth < keys.size()) {
@@ -238,10 +238,10 @@ class FlatTrieBuilder
             ++depth;
         }
         auto const missing = keys.size() - depth;
-        if (node_count_ + missing > max_nodes_ || edge_count_ + missing > max_edges_) {
+        if (((node_count_ + missing) > max_nodes_) || ((edge_count_ + missing) > max_edges_)) {
             return Insert::full;
         }
-        if (missing == 0 && has_leaf(node)) {
+        if ((missing == 0) && has_leaf(node)) {
             return Insert::exists;
         }
         for (; depth < keys.size(); ++depth) {
@@ -294,11 +294,12 @@ class FlatTrieBuilder
     /// aligned to FlatTrieImageLayout::image_align. Returns the bytes
     /// written, 0 when `out` is too small or misaligned.
     [[nodiscard]] auto write_image(std::span<std::byte> out) const noexcept -> size_t
-    {
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         using namespace flat_trie_detail;
         using flat_trie_detail::at_offset;
         FlatTrieImageLayout<Key, Leaf> const at(node_count_, edge_count_);
-        if (out.size() < at.total || (std::bit_cast<uintptr_t>(out.data()) % FlatTrieImageLayout<Key, Leaf>::image_align) != 0) {
+        if ((out.size() < at.total) ||
+            ((std::bit_cast<uintptr_t>(out.data()) % FlatTrieImageLayout<Key, Leaf>::image_align) != 0)) {
             return 0;
         }
         auto* base = out.data();
@@ -341,7 +342,7 @@ class FlatTrieBuilder
                 auto key = out_key[i];
                 auto child = out_child[i];
                 auto j = i;
-                for (; j > kids_begin[n] && key < out_key[j - 1]; --j) {
+                for (; (j > kids_begin[n]) && (key < out_key[j - 1]); --j) {
                     out_key[j] = out_key[j - 1];
                     out_child[j] = out_child[j - 1];
                 }
@@ -441,8 +442,8 @@ class FlatTrieBuilder
 template <typename Key, typename Leaf>
 class FlatTrieView
 {
-    static_assert(std::is_trivially_copyable_v<Key> && alignof(Key) <= 8);
-    static_assert(std::is_trivially_copyable_v<Leaf> && alignof(Leaf) <= 8);
+    static_assert(std::is_trivially_copyable_v<Key> && (alignof(Key) <= 8));
+    static_assert(std::is_trivially_copyable_v<Leaf> && (alignof(Leaf) <= 8));
 
   public:
     static constexpr size_t image_align = FlatTrieImageLayout<Key, Leaf>::image_align;
@@ -453,16 +454,16 @@ class FlatTrieView
     /// serves an invalid image. The caller keeps the bytes alive and
     /// unchanged (an mmap-ed image must be a private/read-only mapping).
     [[nodiscard]] static auto attach(std::span<std::byte const> image) noexcept -> std::optional<FlatTrieView>
-    {
+    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         using namespace flat_trie_detail;
-        if (image.size() < sizeof(ImageHeader) || (std::bit_cast<uintptr_t>(image.data()) % image_align) != 0) {
+        if ((image.size() < sizeof(ImageHeader)) || ((std::bit_cast<uintptr_t>(image.data()) % image_align) != 0)) {
             return std::nullopt;
         }
         ImageHeader header{};
         std::memcpy(&header, image.data(), sizeof header);
-        if (header.magic != IMAGE_MAGIC || header.version != IMAGE_VERSION || header.node_count == 0 ||
-            header.key_size != sizeof(Key) || header.key_align != alignof(Key) || header.leaf_size != sizeof(Leaf) ||
-            header.leaf_align != alignof(Leaf)) {
+        if ((header.magic != IMAGE_MAGIC) || (header.version != IMAGE_VERSION) || (header.node_count == 0) ||
+            (header.key_size != sizeof(Key)) || (header.key_align != alignof(Key)) || (header.leaf_size != sizeof(Leaf)) ||
+            (header.leaf_align != alignof(Leaf))) {
             return std::nullopt;
         }
         FlatTrieImageLayout<Key, Leaf> const at(header.node_count, header.edge_count);
@@ -479,7 +480,7 @@ class FlatTrieView
         view.edge_key_ = at_offset<Key>(base, at.edge_key);
         view.edge_child_ = at_offset<uint32_t>(base, at.edge_child);
         view.node_leaf_ = at_offset<Leaf>(base, at.node_leaf);
-        if (view.kids_begin_[0] != 0 || view.kids_begin_[view.node_count_] != view.edge_count_) {
+        if ((view.kids_begin_[0] != 0) || (view.kids_begin_[view.node_count_] != view.edge_count_)) {
             return std::nullopt;
         }
         for (uint32_t n = 0; n < view.node_count_; ++n) {
@@ -487,10 +488,10 @@ class FlatTrieView
                 return std::nullopt;
             }
             for (auto i = view.kids_begin_[n]; i < view.kids_begin_[n + 1]; ++i) {
-                if (view.edge_child_[i] == 0 || view.edge_child_[i] >= view.node_count_) {
+                if ((view.edge_child_[i] == 0) || (view.edge_child_[i] >= view.node_count_)) {
                     return std::nullopt;  // a child is never the root
                 }
-                if (i > view.kids_begin_[n] && !(view.edge_key_[i - 1] < view.edge_key_[i])) {
+                if ((i > view.kids_begin_[n]) && (!(view.edge_key_[i - 1] < view.edge_key_[i]))) {
                     return std::nullopt;  // keys strictly sorted per node
                 }
             }
@@ -543,7 +544,7 @@ class FlatTrieView
         auto const* first = edge_key_ + kids_begin_[node];
         auto const* last = edge_key_ + kids_begin_[node + 1];
         auto const* it = std::lower_bound(first, last, key);
-        if (it == last || !(*it == key)) {
+        if ((it == last) || (!(*it == key))) {
             return flat_trie_detail::NO_INDEX;
         }
         return edge_child_[it - edge_key_];

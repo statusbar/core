@@ -350,7 +350,7 @@ static_assert(without_uct::Machine::StateNames::size == 2, "without_uct StateNam
 static_assert(
     [] {
         FixedString<16> s;
-        return s.empty() && s.size() == 0;
+        return s.empty() && (s.size() == 0);
     }(),
     "FixedString default empty");
 
@@ -358,7 +358,7 @@ static_assert(
     [] {
         FixedString<16> s;
         s.append("Hi");
-        return s.size() == 2 && s.view() == "Hi";
+        return (s.size() == 2) && (s.view() == "Hi");
     }(),
     "FixedString append string_view");
 
@@ -366,7 +366,7 @@ static_assert(
     [] {
         FixedString<16> s;
         s.append('X');
-        return s.size() == 1 && s.view() == "X";
+        return (s.size() == 1) && (s.view() == "X");
     }(),
     "FixedString append char");
 
@@ -390,7 +390,7 @@ static_assert(
     [] {
         using T = Transitions<with_uct::Def>;
         auto t = T::transition(with_uct::Def::State::Ready);
-        return t.is_valid() && t.next_state == with_uct::Def::State::Ready && t.action == nullptr;
+        return t.is_valid() && (t.next_state == with_uct::Def::State::Ready) && (t.action == nullptr);
     }(),
     "Transitions::transition creates valid entry");
 

@@ -47,20 +47,20 @@ TEST(netdev_client, the_loopback_interface_has_no_launch_time)
     EXPECT_TRUE(client.is_open());
     EXPECT_NE(client.family_id(), uint16_t{0});
     auto const device = client.features(1);
-    if (!device && device.error() == std::errc::timed_out) {
+    if ((!device) && (device.error() == std::errc::timed_out)) {
         SKIP("the socket opens but nothing answers (a sandbox)");
     }
     EXPECT_TRUE(device.has_value());
-    EXPECT_TRUE(device && device->ifindex == 1);
-    EXPECT_TRUE(device && !device->xsk.launch_time());
+    EXPECT_TRUE(device && (device->ifindex == 1));
+    EXPECT_TRUE(device && (!device->xsk.launch_time()));
     auto const missing = client.features(0x7fff'fff0);
-    EXPECT_TRUE(!missing && missing.error() == std::errc::no_such_device);
+    EXPECT_TRUE((!missing) && (missing.error() == std::errc::no_such_device));
     client.close();
     EXPECT_FALSE(client.is_open());
     auto const once = launch_time_supported(1);
-    EXPECT_TRUE(once.has_value() && !*once);
+    EXPECT_TRUE(once.has_value() && (!*once));
     auto const xsk = query_xsk_features(1);
-    EXPECT_TRUE(xsk.has_value() && xsk->flags == 0);
+    EXPECT_TRUE(xsk.has_value() && (xsk->flags == 0));
     EXPECT_FALSE(launch_time_supported(0x7fff'fff0).has_value());
 }
 

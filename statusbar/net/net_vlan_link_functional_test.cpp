@@ -68,7 +68,7 @@ constexpr std::uint16_t AVB_VID = 2;
 constexpr std::string_view LONGEST_NAME = "fifteen.bytes.x";
 constexpr std::string_view TOO_LONG_NAME = "sixteen.bytes.xy";
 static_assert(LONGEST_NAME.size() == vlan::MAX_LINK_NAME_LENGTH);
-static_assert(TOO_LONG_NAME.size() == vlan::MAX_LINK_NAME_LENGTH + 1);
+static_assert(TOO_LONG_NAME.size() == (vlan::MAX_LINK_NAME_LENGTH + 1));
 
 // ---------------------------------------------------------------------------
 // The two requests, byte for byte.
@@ -177,7 +177,7 @@ template <typename Report>
     if (WIFSIGNALED(status)) {
         std::printf("  the namespace child died on signal %d\n", WTERMSIG(status));
     }
-    if (!whole || !envelope.entered) {
+    if ((!whole) || (!envelope.entered)) {
         return std::nullopt;
     }
     return envelope.report;

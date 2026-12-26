@@ -19,14 +19,14 @@ namespace statusbar::net::netlink {
 
 #if defined(__linux__)
 // The constants spelled in the header, against the UAPI they mirror.
-static_assert(MESSAGE_HEADER == sizeof(nlmsghdr) && ATTRIBUTE_HEADER == sizeof(nlattr) && ERROR_PAYLOAD == sizeof(nlmsgerr));
-static_assert(OFFSET_LENGTH == offsetof(nlmsghdr, nlmsg_len) && OFFSET_TYPE == offsetof(nlmsghdr, nlmsg_type));
-static_assert(OFFSET_FLAGS == offsetof(nlmsghdr, nlmsg_flags) && OFFSET_SEQUENCE == offsetof(nlmsghdr, nlmsg_seq));
-static_assert(OFFSET_PORT_ID == offsetof(nlmsghdr, nlmsg_pid) && TYPE_MASK == static_cast<uint16_t>(NLA_TYPE_MASK));
-static_assert(FLAG_REQUEST == NLM_F_REQUEST && FLAG_MULTI == NLM_F_MULTI && FLAG_ACK == NLM_F_ACK);
-static_assert(FLAG_DUMP == NLM_F_DUMP && FLAG_CAPPED == NLM_F_CAPPED && FLAG_ACK_TLVS == NLM_F_ACK_TLVS);
-static_assert(TYPE_ERROR == NLMSG_ERROR && TYPE_DONE == NLMSG_DONE && TYPE_MIN_FAMILY == NLMSG_MIN_TYPE);
-static_assert(ERROR_ATTR_MSG == NLMSGERR_ATTR_MSG && align4(5) == NLMSG_ALIGN(5) && align4(8) == NLA_ALIGN(8));
+static_assert((MESSAGE_HEADER == sizeof(nlmsghdr)) && (ATTRIBUTE_HEADER == sizeof(nlattr)) && (ERROR_PAYLOAD == sizeof(nlmsgerr)));
+static_assert((OFFSET_LENGTH == offsetof(nlmsghdr, nlmsg_len)) && (OFFSET_TYPE == offsetof(nlmsghdr, nlmsg_type)));
+static_assert((OFFSET_FLAGS == offsetof(nlmsghdr, nlmsg_flags)) && (OFFSET_SEQUENCE == offsetof(nlmsghdr, nlmsg_seq)));
+static_assert((OFFSET_PORT_ID == offsetof(nlmsghdr, nlmsg_pid)) && (TYPE_MASK == static_cast<uint16_t>(NLA_TYPE_MASK)));
+static_assert((FLAG_REQUEST == NLM_F_REQUEST) && (FLAG_MULTI == NLM_F_MULTI) && (FLAG_ACK == NLM_F_ACK));
+static_assert((FLAG_DUMP == NLM_F_DUMP) && (FLAG_CAPPED == NLM_F_CAPPED) && (FLAG_ACK_TLVS == NLM_F_ACK_TLVS));
+static_assert((TYPE_ERROR == NLMSG_ERROR) && (TYPE_DONE == NLMSG_DONE) && (TYPE_MIN_FAMILY == NLMSG_MIN_TYPE));
+static_assert((ERROR_ATTR_MSG == NLMSGERR_ATTR_MSG) && (align4(5) == NLMSG_ALIGN(5)) && (align4(8) == NLA_ALIGN(8)));
 #endif
 
 namespace {
@@ -107,9 +107,9 @@ auto finish(BufferSerializerBuilder const& b, size_t const expected) -> StatusVa
 auto find_attribute(std::span<uint8_t const> const attributes, uint16_t const type)
     -> StatusValue<std::optional<std::span<uint8_t const>>>
 {
-    for (size_t at = 0; at + ATTRIBUTE_HEADER <= attributes.size();) {
+    for (size_t at = 0; (at + ATTRIBUTE_HEADER) <= attributes.size();) {
         size_t const length = load<uint16_t>(attributes, at);
-        if (length < ATTRIBUTE_HEADER || length > attributes.size() - at) {
+        if ((length < ATTRIBUTE_HEADER) || (length > (attributes.size() - at))) {
             return failure(bad_message());
         }
         if ((load<uint16_t>(attributes, at + 2) & TYPE_MASK) == type) {
@@ -123,7 +123,7 @@ auto find_attribute(std::span<uint8_t const> const attributes, uint16_t const ty
 auto without_trailing_nuls(std::span<uint8_t const> const bytes) noexcept -> std::span<uint8_t const>
 {
     size_t length = bytes.size();
-    while (length > 0 && bytes[length - 1] == 0) {
+    while ((length > 0) && (bytes[length - 1] == 0)) {
         --length;
     }
     return bytes.first(length);
@@ -132,11 +132,11 @@ auto without_trailing_nuls(std::span<uint8_t const> const bytes) noexcept -> std
 auto ack_status(std::span<uint8_t const> const message, uint16_t const flags, size_t const request_size, std::string& text)
     -> Status
 {
-    if (message.size() < MESSAGE_HEADER + ERROR_PAYLOAD) {
+    if (message.size() < (MESSAGE_HEADER + ERROR_PAYLOAD)) {
         return failure(bad_message());
     }
     auto const error = load<int32_t>(message, MESSAGE_HEADER);
-    if (error != 0 && (flags & FLAG_ACK_TLVS) != 0) {
+    if ((error != 0) && ((flags & FLAG_ACK_TLVS) != 0)) {
         read_ack_text(message, flags, request_size, text);
     }
     return status_of(error);
@@ -144,7 +144,7 @@ auto ack_status(std::span<uint8_t const> const message, uint16_t const flags, si
 
 auto dump_status(std::span<uint8_t const> const message) noexcept -> Status
 {
-    if (message.size() < MESSAGE_HEADER + sizeof(int32_t)) {
+    if (message.size() < (MESSAGE_HEADER + sizeof(int32_t))) {
         return success();  // a bare NLMSG_DONE, as older kernels send it
     }
     return status_of(load<int32_t>(message, MESSAGE_HEADER));
@@ -242,13 +242,13 @@ auto Socket::receive(std::span<uint8_t> const buffer) noexcept -> StatusValue<st
         // MSG_TRUNC: the datagram's whole length even when it did not fit, so a
         // cut reply is told from a complete one; the cut datagram is gone.
         ssize_t const received = ::recv(fd_.get(), buffer.data(), buffer.size(), MSG_TRUNC);
-        if (received >= 0 && static_cast<size_t>(received) > buffer.size()) {
+        if ((received >= 0) && (static_cast<size_t>(received) > buffer.size())) {
             return failure(std::make_error_code(std::errc::message_size));
         }
         if (received >= 0) {
             return buffer.first(static_cast<size_t>(received));
         }
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        if ((errno == EAGAIN) || (errno == EWOULDBLOCK)) {
             return failure(std::make_error_code(std::errc::timed_out));
         }
         if (errno != EINTR) {

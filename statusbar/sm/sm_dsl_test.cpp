@@ -100,8 +100,8 @@ consteval auto tables_identical(TransitionTable<Def> const& a, TransitionTable<D
         for (size_t e = 0; e < TransitionTable<Def>::num_events; ++e) {
             auto const& ta = a.get(static_cast<State>(s), static_cast<Event>(e));
             auto const& tb = b.get(static_cast<State>(s), static_cast<Event>(e));
-            if (ta.valid != tb.valid || ta.next_state != tb.next_state || ta.action != tb.action ||
-                ta.action_name != tb.action_name) {
+            if ((ta.valid != tb.valid) || (ta.next_state != tb.next_state) || (ta.action != tb.action) ||
+                (ta.action_name != tb.action_name)) {
                 return false;
             }
         }
@@ -111,7 +111,7 @@ consteval auto tables_identical(TransitionTable<Def> const& a, TransitionTable<D
         auto const& eb = b.get_entry_hook(static_cast<State>(s));
         auto const& xa = a.get_exit_hook(static_cast<State>(s));
         auto const& xb = b.get_exit_hook(static_cast<State>(s));
-        if (ea.fn != eb.fn || ea.name != eb.name || xa.fn != xb.fn || xa.name != xb.name) {
+        if ((ea.fn != eb.fn) || (ea.name != eb.name) || (xa.fn != xb.fn) || (xa.name != xb.name)) {
             return false;
         }
     }

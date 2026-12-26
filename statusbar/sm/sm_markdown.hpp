@@ -20,18 +20,19 @@ namespace statusbar::sm {
 ///   - Capacity: maximum output size (default 16384)
 template <typename Machine, size_t Capacity = 16384>
 constexpr auto generate_markdown_table() -> FixedString<Capacity>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     FixedString<Capacity> out;
 
     // Optional state-hooks table (only when the machine defines any hooks)
     if constexpr (Machine::has_hooks) {
         out.append("| State | Entry | Exit |\n");
         out.append("|-------|-------|------|\n");
-        for (size_t i = 0; i < Machine::num_states; ++i) {
+        for (size_t i = 0; i < Machine::num_states;
+             ++i) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
             auto const state = static_cast<Machine::State>(i);
             auto const& entry_hook = Machine::table.get_entry_hook(state);
             auto const& exit_hook = Machine::table.get_exit_hook(state);
-            if (!entry_hook.is_set() && !exit_hook.is_set()) {
+            if ((!entry_hook.is_set()) && (!exit_hook.is_set())) {
                 continue;
             }
             out.append("| ");

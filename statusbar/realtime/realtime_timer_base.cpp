@@ -91,7 +91,7 @@ auto TimerBase::should_run() const noexcept -> bool
     if (!is_running_atomic()) {
         return false;
     }
-    if (shutdown_token_ != nullptr && shutdown_token_->stop_requested()) {
+    if ((shutdown_token_ != nullptr) && shutdown_token_->stop_requested()) {
         return false;
     }
     return true;
@@ -253,7 +253,7 @@ auto TimerBase::track_raw_line(MonotonicRawClock::time_point const raw_now) noex
         return;
     }
     Nanoseconds const interval{config_.raw_line_sample_interval_ns};
-    if (interval <= Nanoseconds::zero() || raw_now - *raw_line_sampled_ < interval) {
+    if ((interval <= Nanoseconds::zero()) || ((raw_now - *raw_line_sampled_) < interval)) {
         return;
     }
     sample_lines();
@@ -283,7 +283,7 @@ auto TimerBase::early_wake(MonotonicRawClock::time_point const target_raw, Monot
         Nanoseconds{std::max<int64_t>(config_.busy_wait ? config_.busy_wait_threshold_ns : config_.raw_spin_guard_ns, 0)},
         sleep_margin(line, target_raw, raw_now, config_.raw_line_sleep_rate_margin_ppb));
     std::optional<Nanoseconds> const target_mono = line.other_ns(target_raw);
-    if (!target_mono || ((target_raw - raw_now) <= guard)) {
+    if ((!target_mono) || ((target_raw - raw_now) <= guard)) {
         return std::nullopt;
     }
     return MonotonicClock::time_point{*target_mono} - guard;

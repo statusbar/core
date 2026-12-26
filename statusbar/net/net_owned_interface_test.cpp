@@ -218,7 +218,7 @@ TEST(owned_interface, a_full_queue_and_a_full_pool_are_counted)
     OwnedInterface owned;
     owned.configure(config_for(owner));
     (void)*owned.open(AVTP, false);  // the context is reached by delivery only
-    for (size_t i = 0; i < OwnedInterface::QUEUE + 2; ++i) {
+    for (size_t i = 0; i < (OwnedInterface::QUEUE + 2); ++i) {
         (void)owned.deliver(frame(AVTP, 0xFA, static_cast<uint8_t>(i)));  // the counts are checked below
     }
     EXPECT_EQ(owned.counters().delivered, static_cast<uint32_t>(OwnedInterface::QUEUE));

@@ -142,7 +142,7 @@ TEST(netlink_framing, finish_refuses_a_short_buffer_and_a_wrong_length)
     BufferSerializerBuilder b2{buffer2};
     netlink::put_header(b2, netlink::MESSAGE_HEADER + 4, 0x12, netlink::FLAG_REQUEST, 1);
     auto const wrong = netlink::finish(b2, netlink::MESSAGE_HEADER + 4);
-    EXPECT_TRUE(!wrong && wrong.error() == std::errc::message_size);
+    EXPECT_TRUE((!wrong) && (wrong.error() == std::errc::message_size));
     EXPECT_TRUE(netlink::finish(b2, netlink::MESSAGE_HEADER).has_value());
 }
 
@@ -160,17 +160,17 @@ TEST(netlink_framing, attributes_are_walked_found_and_masked)
     });
     EXPECT_TRUE(walked.has_value());
     EXPECT_EQ(types.size(), size_t{3});
-    EXPECT_TRUE(types.size() == 3 && types[0] == 1 && types[1] == 3 && types[2] == 0x8002);
-    EXPECT_TRUE(sizes.size() == 3 && sizes[0] == 4 && sizes[1] == 3 && sizes[2] == 6);
+    EXPECT_TRUE((types.size() == 3) && (types[0] == 1) && (types[1] == 3) && (types[2] == 0x8002));
+    EXPECT_TRUE((sizes.size() == 3) && (sizes[0] == 4) && (sizes[1] == 3) && (sizes[2] == 6));
     auto const name = netlink::find_attribute(ATTRIBUTES, 3);
-    EXPECT_TRUE(name && *name && (**name).size() == 3);
-    EXPECT_TRUE(name && *name && netlink::without_trailing_nuls(**name).size() == 2);
+    EXPECT_TRUE(name && *name && ((**name).size() == 3));
+    EXPECT_TRUE(name && *name && (netlink::without_trailing_nuls(**name).size() == 2));
     auto const nested = netlink::find_attribute(ATTRIBUTES, 2);  // found through NLA_F_NESTED
-    EXPECT_TRUE(nested && *nested && (**nested).size() == 6);
+    EXPECT_TRUE(nested && *nested && ((**nested).size() == 6));
     auto const inner = netlink::find_attribute(**nested, 9);
-    EXPECT_TRUE(inner && *inner && netlink::load<uint16_t>(**inner, 0) == 7);
+    EXPECT_TRUE(inner && *inner && (netlink::load<uint16_t>(**inner, 0) == 7));
     auto const absent = netlink::find_attribute(ATTRIBUTES, 4);
-    EXPECT_TRUE(absent && !*absent);
+    EXPECT_TRUE(absent && (!*absent));
 }
 
 TEST(netlink_framing, a_malformed_attribute_stops_the_walk_and_a_refusal_is_the_result)
@@ -181,7 +181,7 @@ TEST(netlink_framing, a_malformed_attribute_stops_the_walk_and_a_refusal_is_the_
     auto overrun = ATTRIBUTES;
     overrun[8] = 0x20;  // the string claims 32 octets
     auto const walked = netlink::walk_attributes(overrun, [](uint16_t, std::span<uint8_t const>) { return success(); });
-    EXPECT_TRUE(!walked && walked.error() == std::errc::bad_message);
+    EXPECT_TRUE((!walked) && (walked.error() == std::errc::bad_message));
     EXPECT_FALSE(netlink::find_attribute(overrun, 2).has_value());  // the bad one lies before it
     EXPECT_TRUE(netlink::find_attribute(overrun, 1).has_value());   // the first is before the bad one
     auto tiny = ATTRIBUTES;
@@ -192,7 +192,7 @@ TEST(netlink_framing, a_malformed_attribute_stops_the_walk_and_a_refusal_is_the_
         ++visited;
         return failure(std::make_error_code(std::errc::invalid_argument));
     });
-    EXPECT_TRUE(!refused && refused.error() == std::errc::invalid_argument);
+    EXPECT_TRUE((!refused) && (refused.error() == std::errc::invalid_argument));
     EXPECT_EQ(visited, 1);
     EXPECT_TRUE(netlink::walk_attributes(std::span<uint8_t const>{}, [](uint16_t, std::span<uint8_t const>) {
                     return success();
@@ -212,19 +212,19 @@ TEST(netlink_framing, messages_are_walked_each_cut_to_its_length)
         return std::nullopt;
     });
     EXPECT_FALSE(result.has_value());
-    EXPECT_TRUE(lengths.size() == 2 && lengths[0] == 20 && lengths[1] == 36);
+    EXPECT_TRUE((lengths.size() == 2) && (lengths[0] == 20) && (lengths[1] == 36));
     auto const first = netlink::walk_messages(datagram, [](std::span<uint8_t const>) -> std::optional<Status> {
         return failure(std::make_error_code(std::errc::operation_canceled));
     });
-    EXPECT_TRUE(first && !*first && first->error() == std::errc::operation_canceled);
+    EXPECT_TRUE(first && (!*first) && (first->error() == std::errc::operation_canceled));
     auto cut = datagram;
     cut[0] = 0x40;  // the first message claims 64 octets of 56
     auto const overrun =
         netlink::walk_messages(cut, [](std::span<uint8_t const>) -> std::optional<Status> { return std::nullopt; });
-    EXPECT_TRUE(overrun && !*overrun && overrun->error() == std::errc::bad_message);
+    EXPECT_TRUE(overrun && (!*overrun) && (overrun->error() == std::errc::bad_message));
     cut[0] = 0x08;  // shorter than a header
     auto const tiny = netlink::walk_messages(cut, [](std::span<uint8_t const>) -> std::optional<Status> { return std::nullopt; });
-    EXPECT_TRUE(tiny && !*tiny);
+    EXPECT_TRUE(tiny && (!*tiny));
     std::array<uint8_t, 10> trailing{};  // less than a header: nothing to visit, nothing wrong
     EXPECT_FALSE(
         netlink::walk_messages(trailing, [](std::span<uint8_t const>) -> std::optional<Status> { return success(); }).has_value());
@@ -240,20 +240,20 @@ TEST(netlink_framing, an_ack_is_success_and_a_refusal_carries_its_errno_and_reas
     EXPECT_TRUE(acked.has_value());
     EXPECT_TRUE(text.empty());
     auto const capped = netlink::ack_status(REFUSAL_CAPPED, netlink::FLAG_CAPPED | netlink::FLAG_ACK_TLVS, 20, text);
-    EXPECT_TRUE(!capped && capped.error() == std::errc::invalid_argument);
+    EXPECT_TRUE((!capped) && (capped.error() == std::errc::invalid_argument));
     EXPECT_EQ(text, std::string{"bad attr"});
     text.clear();
     auto const echoed = netlink::ack_status(REFUSAL_ECHOED, netlink::FLAG_ACK_TLVS, 20, text);
-    EXPECT_TRUE(!echoed && echoed.error() == std::errc::invalid_argument);
+    EXPECT_TRUE((!echoed) && (echoed.error() == std::errc::invalid_argument));
     EXPECT_EQ(text, std::string{"bad attr"});
     text.clear();
     // Without FLAG_ACK_TLVS the kernel gave no attributes: nothing is read past the nlmsgerr.
     auto const plain = netlink::ack_status(REFUSAL_CAPPED, netlink::FLAG_CAPPED, 20, text);
-    EXPECT_TRUE(!plain && plain.error() == std::errc::invalid_argument);
+    EXPECT_TRUE((!plain) && (plain.error() == std::errc::invalid_argument));
     EXPECT_TRUE(text.empty());
     // Echoed but read as capped: the attribute search starts inside the echoed payload and finds nothing sensible.
     auto const misread = netlink::ack_status(REFUSAL_ECHOED, netlink::FLAG_ACK_TLVS | netlink::FLAG_CAPPED, 20, text);
-    EXPECT_TRUE(!misread && misread.error() == std::errc::invalid_argument);
+    EXPECT_TRUE((!misread) && (misread.error() == std::errc::invalid_argument));
     EXPECT_TRUE(text.empty());
 }
 
@@ -264,20 +264,20 @@ TEST(netlink_framing, a_truncated_ack_a_done_and_the_end_of_a_request)
     }
     std::string text;
     auto const truncated = netlink::ack_status(std::span{ACK}.first(30), 0, 20, text);
-    EXPECT_TRUE(!truncated && truncated.error() == std::errc::bad_message);
+    EXPECT_TRUE((!truncated) && (truncated.error() == std::errc::bad_message));
     auto cut_reason = REFUSAL_CAPPED;
     cut_reason[36] = 0x40;  // the reason claims more than is there: ignored, the errno still counts
     auto const no_reason = netlink::ack_status(cut_reason, netlink::FLAG_CAPPED | netlink::FLAG_ACK_TLVS, 20, text);
-    EXPECT_TRUE(!no_reason && no_reason.error() == std::errc::invalid_argument);
+    EXPECT_TRUE((!no_reason) && (no_reason.error() == std::errc::invalid_argument));
     EXPECT_TRUE(text.empty());
     EXPECT_TRUE(netlink::dump_status(DONE).has_value());
     EXPECT_TRUE(netlink::dump_status(std::span{DONE}.first(16)).has_value());  // a bare NLMSG_DONE
     auto const enospc = netlink::dump_status(DONE_ENOSPC);
-    EXPECT_TRUE(!enospc && enospc.error() == std::errc::no_space_on_device);
+    EXPECT_TRUE((!enospc) && (enospc.error() == std::errc::no_space_on_device));
     auto const end = netlink::end_status(ACK, netlink::TYPE_ERROR, netlink::FLAG_CAPPED, 20, text);
     EXPECT_TRUE(end && end->has_value());
     auto const done = netlink::end_status(DONE_ENOSPC, netlink::TYPE_DONE, netlink::FLAG_MULTI, 20, text);
-    EXPECT_TRUE(done && !*done);
+    EXPECT_TRUE(done && (!*done));
     EXPECT_FALSE(netlink::end_status(ACK, netlink::TYPE_MIN_FAMILY, 0, 20, text).has_value());
 }
 

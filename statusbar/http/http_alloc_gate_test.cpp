@@ -122,8 +122,8 @@ auto exchange(
     (void)site.pump(30, now0);
     auto const response = site.wire.written(slot);
     size_t const prefix_len = strlen(expect_prefix);
-    bool const ok = sent && response.size() >= expect_at_least && response.size() >= prefix_len &&
-        std::memcmp(response.data(), expect_prefix, prefix_len) == 0;
+    bool const ok = sent && (response.size() >= expect_at_least) && (response.size() >= prefix_len) &&
+        (std::memcmp(response.data(), expect_prefix, prefix_len) == 0);
     site.wire.take_written(slot);
     return ok;
 }

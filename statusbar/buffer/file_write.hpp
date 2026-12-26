@@ -42,7 +42,7 @@ namespace detail {
 {
     while (!bytes.empty()) {
         ssize_t const written = ::write(fd, bytes.data(), bytes.size());
-        if (written < 0 && errno == EINTR) {
+        if ((written < 0) && (errno == EINTR)) {
             continue;  // a signal landed before any byte went: the same write again
         }
         if (written < 0) {
@@ -59,7 +59,7 @@ namespace detail {
 [[nodiscard]] inline auto sync_to_device(int const fd) noexcept -> Status
 {
 #if defined(__APPLE__)
-    if (::fcntl(fd, F_FULLFSYNC) != 0 && ::fsync(fd) != 0) {
+    if ((::fcntl(fd, F_FULLFSYNC) != 0) && (::fsync(fd) != 0)) {
         return errno_failure();
     }
     return success();

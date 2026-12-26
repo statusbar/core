@@ -160,7 +160,7 @@ auto validate_machines(SmToolConfig const& config, std::span<StateMachineInfo co
 
 auto is_help_flag(std::string_view arg) -> bool
 {
-    return arg == "--help" || arg == "-h" || arg == "-help";
+    return (arg == "--help") || (arg == "-h") || (arg == "-help");
 }
 
 auto has_help_arg(int argc, char* argv[]) -> bool

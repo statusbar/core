@@ -58,7 +58,7 @@ template <int Shift>
 {
     constexpr int64_t MIN = ScaledRate<Shift>::MIN_SCALED;
     constexpr int64_t MAX = ScaledRate<Shift>::MAX_SCALED;
-    return exact_inverse<Shift>(MIN) <= MAX && exact_inverse<Shift>(MIN - 1) > MAX && exact_inverse<Shift>(MAX) >= MIN;
+    return (exact_inverse<Shift>(MIN) <= MAX) && (exact_inverse<Shift>(MIN - 1) > MAX) && (exact_inverse<Shift>(MAX) >= MIN);
 }
 
 /// The same for every shift from 31 on.
@@ -135,17 +135,17 @@ template <int Shift>
 
 TEST(scaled_rate, a_form_is_one_int32_whatever_its_range)
 {
-    static_assert(sizeof(RateOffset) == sizeof(int32_t) && sizeof(WideRateOffset) == sizeof(int32_t));
+    static_assert((sizeof(RateOffset) == sizeof(int32_t)) && (sizeof(WideRateOffset) == sizeof(int32_t)));
     static_assert(std::is_trivially_copyable_v<RateOffset> && std::is_empty_v<UnitRate>);
-    static_assert(RateOffset{}.scaled() == 0 && scale(1s, RateOffset{}) == 1s);  // a default rate is one
+    static_assert((RateOffset{}.scaled() == 0) && (scale(1s, RateOffset{}) == 1s));  // a default rate is one
 }
 
 TEST(scaled_rate, the_range_ends_sooner_on_the_slow_side)
 {
-    static_assert(RateOffset::MAX_PPB == 976'562 && RateOffset::MIN_PPB == -975'609);                  // 2^-10, and less
-    static_assert(WideRateOffset::MAX_PPB == 124'999'999 && WideRateOffset::MIN_PPB == -111'111'111);  // 1/8 and -1/9
+    static_assert((RateOffset::MAX_PPB == 976'562) && (RateOffset::MIN_PPB == -975'609));                  // 2^-10, and less
+    static_assert((WideRateOffset::MAX_PPB == 124'999'999) && (WideRateOffset::MIN_PPB == -111'111'111));  // 1/8 and -1/9
     static_assert(RateOffset::MAX_SCALED == std::numeric_limits<int32_t>::max());
-    static_assert(RateOffset::MIN_SCALED == -2'145'388'542 && WideRateOffset::MIN_SCALED == -1'908'874'353);
+    static_assert((RateOffset::MIN_SCALED == -2'145'388'542) && (WideRateOffset::MIN_SCALED == -1'908'874'353));
     // At a shift of 31 the slow end is just short of half speed, whose way back would be a rate of two.
     static_assert(ScaledRate<31>::MIN_SCALED == -1'073'741'823);
 }
@@ -156,7 +156,7 @@ TEST(scaled_rate, a_form_holds_exactly_the_rates_that_have_an_inverse_in_it)
     static_assert(every_form_does(std::make_integer_sequence<int, 31>{}));  // shifts 31 to 61
     // The slowest rate goes back as the fastest or near it, and the fastest as the slowest or near it.
     static_assert(inverse(*RateOffset::from_scaled(RateOffset::MIN_SCALED)).scaled() == RateOffset::MAX_SCALED);
-    static_assert(inverse(*RateOffset::from_scaled(RateOffset::MAX_SCALED)).scaled() == RateOffset::MIN_SCALED + 1);
+    static_assert(inverse(*RateOffset::from_scaled(RateOffset::MAX_SCALED)).scaled() == (RateOffset::MIN_SCALED + 1));
     static_assert(inverse(*ScaledRate<31>::from_scaled(ScaledRate<31>::MIN_SCALED)).scaled() == 2'147'483'644);
 }
 
@@ -174,11 +174,11 @@ TEST(scaled_rate, a_rate_outside_the_range_has_no_value)
 {
     // Never a truncated one: 10 % is no 802.1AS rate, and it says so.
     static_assert(!rate_ppb(100'000'000));
-    static_assert(!rate_ppb(RateOffset::MAX_PPB + 1) && !rate_ppb(RateOffset::MIN_PPB - 1));
-    static_assert(!rate_ppb<34>(WideRateOffset::MAX_PPB + 1) && !rate_ppb<34>(WideRateOffset::MIN_PPB - 1));
-    static_assert(!rate_ppb(std::numeric_limits<int64_t>::max()) && !rate_ppb(std::numeric_limits<int64_t>::min()));
+    static_assert((!rate_ppb(RateOffset::MAX_PPB + 1)) && (!rate_ppb(RateOffset::MIN_PPB - 1)));
+    static_assert((!rate_ppb<34>(WideRateOffset::MAX_PPB + 1)) && (!rate_ppb<34>(WideRateOffset::MIN_PPB - 1)));
+    static_assert((!rate_ppb(std::numeric_limits<int64_t>::max())) && (!rate_ppb(std::numeric_limits<int64_t>::min())));
     // A rate that would have no inverse cannot be made at all: 976 ppm slow is one.
-    static_assert(rate_ppb(976'000).has_value() && !rate_ppb(-976'000));
+    static_assert(rate_ppb(976'000).has_value() && (!rate_ppb(-976'000)));
 }
 
 TEST(scaled_rate, a_ratio_is_rounded_to_the_nearest_step)
@@ -198,7 +198,7 @@ TEST(scaled_rate, a_ratio_is_rounded_to_the_nearest_step)
 TEST(scaled_rate, a_ratio_rounded_to_a_step_outside_the_range_has_no_value)
 {
     // 1000 ppm is no 802.1AS rate, and says so; the wide form holds it.
-    static_assert(!rate_from_ratio(1.001) && rate_from_ratio<34>(1.001).has_value());
+    static_assert((!rate_from_ratio(1.001)) && rate_from_ratio<34>(1.001).has_value());
     constexpr double MAX41 = RateOffset::MAX_SCALED;
     constexpr double MIN41 = RateOffset::MIN_SCALED;
     static_assert(rate_from_ratio(ratio_of<41>(MAX41 + 0.25))->scaled() == RateOffset::MAX_SCALED);
@@ -211,7 +211,7 @@ TEST(scaled_rate, a_ratio_rounded_to_a_step_outside_the_range_has_no_value)
     static_assert(!rate_from_ratio<34>(ratio_of<34>(MAX34 + 0.5)));
     static_assert(rate_from_ratio<34>(ratio_of<34>(MIN34 - 0.25))->scaled() == WideRateOffset::MIN_SCALED);
     static_assert(!rate_from_ratio<34>(ratio_of<34>(MIN34 - 0.5)));
-    static_assert(!rate_from_ratio(0.0) && !rate_from_ratio(-1.0) && !rate_from_ratio(3.0));
+    static_assert((!rate_from_ratio(0.0)) && (!rate_from_ratio(-1.0)) && (!rate_from_ratio(3.0)));
 }
 
 TEST(scaled_rate, a_ratio_that_is_not_a_finite_number_has_no_value)
@@ -247,12 +247,12 @@ TEST(scaled_rate, a_scaled_value_from_a_wire_format_is_refused_below_the_range)
 
 TEST(scaled_rate, a_delta_is_scaled_to_the_nanosecond_and_rounded_down)
 {
-    static_assert(scale(1s, FAST) == 1s + 2us);
-    static_assert(scale(1'000s, FAST) == 1'000s + 2ms);  // 1000 s of holdover: still to the nanosecond
-    static_assert(scale(-1s, FAST) == -1s - 2'001ns);    // rounded down, never toward zero
+    static_assert(scale(1s, FAST) == (1s + 2us));
+    static_assert(scale(1'000s, FAST) == (1'000s + 2ms));  // 1000 s of holdover: still to the nanosecond
+    static_assert(scale(-1s, FAST) == (-1s - 2'001ns));    // rounded down, never toward zero
     static_assert(scale(0ns, FAST) == 0ns);
-    static_assert(scale(1s, RAILED) == 1s + 100ms - 1ns);
-    static_assert(scale(1'000s, RAILED) == 1'000s + 100s - 24ns);  // the step of 2^-34, over 1000 s
+    static_assert(scale(1s, RAILED) == (1s + 100ms - 1ns));
+    static_assert(scale(1'000s, RAILED) == (1'000s + 100s - 24ns));  // the step of 2^-34, over 1000 s
 }
 
 TEST(scaled_rate, the_short_path_and_the_long_path_meet_without_a_step)
@@ -269,8 +269,8 @@ TEST(scaled_rate, a_delta_past_the_limit_has_no_value)
 {
     static_assert(scale(MAX_SCALED_DELTA, FAST) == exact_scale(MAX_SCALED_DELTA, FAST));
     static_assert(scale(-MAX_SCALED_DELTA, FAST) == exact_scale(-MAX_SCALED_DELTA, FAST));
-    static_assert(!scale(MAX_SCALED_DELTA + 1ns, FAST) && !scale(-MAX_SCALED_DELTA - 1ns, FAST));
-    static_assert(!scale(Nanoseconds::max(), FAST) && !scale(Nanoseconds::min(), FAST));
+    static_assert((!scale(MAX_SCALED_DELTA + 1ns, FAST)) && (!scale(-MAX_SCALED_DELTA - 1ns, FAST)));
+    static_assert((!scale(Nanoseconds::max(), FAST)) && (!scale(Nanoseconds::min(), FAST)));
     // The steepest rate a form holds, over the longest delta, still fits.
     static_assert(scale(MAX_SCALED_DELTA, *ScaledRate<31>::from_scaled(ScaledRate<31>::MAX_SCALED)).has_value());
     static_assert(scale(-MAX_SCALED_DELTA, *ScaledRate<31>::from_scaled(ScaledRate<31>::MIN_SCALED)).has_value());

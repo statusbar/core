@@ -55,7 +55,7 @@ void RateReference::count(uint64_t const ticks) noexcept
 
 auto RateReference::ratio_of(RateCounts const& counts) const noexcept -> std::optional<double>
 {
-    if (counts.reference_cycles == 0 || config_.counter_hz == 0) {
+    if ((counts.reference_cycles == 0) || (config_.counter_hz == 0)) {
         return std::nullopt;
     }
     // Ticks per reference cycle, over what the nominal frequencies make it:

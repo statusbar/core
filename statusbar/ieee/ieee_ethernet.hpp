@@ -164,7 +164,7 @@ struct Eui48
                 all_ones = false;
             }
         }
-        return !all_zero && !all_ones;
+        return (!all_zero) && (!all_ones);
     }
 
     ///
@@ -282,7 +282,7 @@ struct Eui64 : public IeeeOrderedUInt<uint64_t>
     ///
     /// \return true if the address is not all-zeros and not all-ones.
     ///
-    [[nodiscard]] constexpr auto is_set() const noexcept { return get() != 0 && get() != 0xFFFFFFFFFFFFFFFFULL; }
+    [[nodiscard]] constexpr auto is_set() const noexcept { return (get() != 0) && (get() != 0xFFFFFFFFFFFFFFFFULL); }
 };
 
 static_assert(sizeof(Eui64) == 8, "Eui64 must be exactly 8 bytes");
@@ -533,10 +533,10 @@ static_assert(offsetof(EthernetFrame, ethertype) == 16, "ethertype must be at of
 /// \return The trimmed string view.
 [[nodiscard]] constexpr auto trim_whitespace(std::string_view str) noexcept -> std::string_view
 {
-    while (!str.empty() && (str.front() == ' ' || str.front() == '\t')) {
+    while ((!str.empty()) && ((str.front() == ' ') || (str.front() == '\t'))) {
         str.remove_prefix(1);
     }
-    while (!str.empty() && (str.back() == ' ' || str.back() == '\t')) {
+    while ((!str.empty()) && ((str.back() == ' ') || (str.back() == '\t'))) {
         str.remove_suffix(1);
     }
     return str;
@@ -547,13 +547,13 @@ static_assert(offsetof(EthernetFrame, ethertype) == 16, "ethertype must be at of
 /// \return 0-15 on success, 255 on invalid character
 [[nodiscard]] constexpr auto parse_hex_digit(char const c) noexcept -> uint8_t
 {
-    if (c >= '0' && c <= '9') {
+    if ((c >= '0') && (c <= '9')) {
         return static_cast<uint8_t>(c - '0');
     }
-    if (c >= 'a' && c <= 'f') {
+    if ((c >= 'a') && (c <= 'f')) {
         return static_cast<uint8_t>(c - 'a' + 10);
     }
-    if (c >= 'A' && c <= 'F') {
+    if ((c >= 'A') && (c <= 'F')) {
         return static_cast<uint8_t>(c - 'A' + 10);
     }
     return 255;

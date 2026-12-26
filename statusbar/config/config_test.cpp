@@ -701,7 +701,7 @@ TEST(config_cli_edge, float_value)
     EXPECT_TRUE(v != nullptr);
     EXPECT_TRUE(v->is_float());
     auto ratio = config.get_float("ratio", 0.0);
-    EXPECT_TRUE(ratio > 0.74 && ratio < 0.76);
+    EXPECT_TRUE((ratio > 0.74) && (ratio < 0.76));
 }
 
 TEST(config_cli_edge, quoted_string_value)
@@ -895,7 +895,7 @@ TEST(config_set_from_string, float_explicit)
     config.set_from_string("ratio", "0.5");
 
     auto ratio = config.get_float("ratio", 0.0);
-    EXPECT_TRUE(ratio > 0.4 && ratio < 0.6);
+    EXPECT_TRUE((ratio > 0.4) && (ratio < 0.6));
 }
 
 TEST(config_set_from_string, string_unquoted)
@@ -1101,7 +1101,7 @@ TEST(config_quoted_dotted_key, the_interface_as_a_value_form_round_trips)
     EXPECT_TRUE(reloaded.load_string(config.to_toml_string()).has_value());
     auto const* arr = reloaded.get_array("stream");
     EXPECT_TRUE(arr != nullptr);
-    if (arr != nullptr && arr->size() == 1) {
+    if ((arr != nullptr) && (arr->size() == 1)) {
         EXPECT_EQ(*(*arr)[0].as_table()->get("interface")->as_string(), "eth0.100");
     }
 }
@@ -1363,7 +1363,7 @@ TEST(config_cli_parse, parse_cli_args_with_typed_args)
     EXPECT_TRUE(status.has_value());
     EXPECT_EQ(port_val, 9090);
     EXPECT_TRUE(verbose_val);
-    EXPECT_TRUE(rate_val > 95999.0 && rate_val < 96001.0);
+    EXPECT_TRUE((rate_val > 95999.0) && (rate_val < 96001.0));
 }
 
 // A tool given --config=<file> that does not load fails its parse, as it does for --config-load:

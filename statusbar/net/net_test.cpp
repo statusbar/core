@@ -76,9 +76,9 @@ static_assert(SocketStream == SOCK_STREAM, "SocketStream should equal SOCK_STREA
 static_assert(SocketDatagram == SOCK_DGRAM, "SocketDatagram should equal SOCK_DGRAM");
 
 // Verify Ethernet constant relationships
-static_assert(MAX_ETHERNET_FRAME_SIZE == ETHERNET_HEADER_SIZE + MAX_ETHERNET_PAYLOAD, "Frame = Header + Payload");
-static_assert(MAX_ETHERNET_FRAME_SIZE_VLAN == MAX_ETHERNET_FRAME_SIZE + VLAN_TAG_SIZE, "VLAN frame = Frame + Tag");
-static_assert(MAX_ETHERNET_FRAME_SIZE_QINQ == MAX_ETHERNET_FRAME_SIZE_VLAN + VLAN_TAG_SIZE, "QinQ = VLAN + Tag");
+static_assert(MAX_ETHERNET_FRAME_SIZE == (ETHERNET_HEADER_SIZE + MAX_ETHERNET_PAYLOAD), "Frame = Header + Payload");
+static_assert(MAX_ETHERNET_FRAME_SIZE_VLAN == (MAX_ETHERNET_FRAME_SIZE + VLAN_TAG_SIZE), "VLAN frame = Frame + Tag");
+static_assert(MAX_ETHERNET_FRAME_SIZE_QINQ == (MAX_ETHERNET_FRAME_SIZE_VLAN + VLAN_TAG_SIZE), "QinQ = VLAN + Tag");
 
 //
 // Error Tests
@@ -1287,7 +1287,7 @@ TEST(net_reactor, the_time_told_is_read_after_the_wait)
     int64_t const before = monotonic_ns();
     EXPECT_TRUE(reactor.poll_once(WAIT_MS));
     EXPECT_EQ(clock_reads, 1);
-    EXPECT_TRUE(ptr->last_now_ns() >= before + int64_t{WAIT_MS} * 1'000'000 / 2);
+    EXPECT_TRUE(ptr->last_now_ns() >= (before + int64_t{WAIT_MS} * 1'000'000 / 2));
 }
 
 TEST(net_reactor, on_ready_called_when_readable)

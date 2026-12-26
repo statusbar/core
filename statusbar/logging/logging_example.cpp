@@ -48,7 +48,7 @@ void media_thread(Logger log, itc::StopToken& stop)
             // enabled() guards argument computation, not just the emit.
             log.debug("wake {} err={}ns", wake, (wake % 7) * 25);
         }
-        if (wake % 250 == 0) {
+        if ((wake % 250) == 0) {
             log.status("media alive: {} wakes", wake);
         }
         if (wake == 400) {

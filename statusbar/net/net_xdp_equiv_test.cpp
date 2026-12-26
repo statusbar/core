@@ -103,7 +103,7 @@ struct LoadedProgram
     }
     auto* prog = bpf_object__find_program_by_name(out.obj, "xdp_filter_prog");
     auto* rules = bpf_object__find_map_by_name(out.obj, "rules_map");
-    if (prog == nullptr || rules == nullptr) {
+    if ((prog == nullptr) || (rules == nullptr)) {
         bpf_object__close(out.obj);
         out.obj = nullptr;
         return out;
@@ -248,7 +248,7 @@ TEST(xdp_equiv, avtp_stream_rules_match_in_bpf_as_in_the_classifier)
             }
             frame[at] = static_cast<std::uint8_t>(subtype);
             auto const span = std::span<std::uint8_t const>{frame};
-            bool const stream = subtype == 0x00 || subtype == 0x02 || subtype == 0x04;
+            bool const stream = (subtype == 0x00) || (subtype == 0x02) || (subtype == 0x04);
             EXPECT_EQ((classifier.classify_first(span) & flag::drop) != 0U, stream);
             EXPECT_EQ(run_prog(loaded.prog_fd, span) == XDP_DROP, stream);
         }
@@ -348,7 +348,7 @@ TEST(xdp_equiv, short_frame_passes)
     // *will* match on the padded bytes. That's the correct behavior;
     // this case only exists to prove BPF_PROG_TEST_RUN runs at all.
     auto const verdict = run_prog(loaded.prog_fd, shortf);
-    EXPECT_TRUE(verdict == XDP_DROP || verdict == XDP_PASS);
+    EXPECT_TRUE((verdict == XDP_DROP) || (verdict == XDP_PASS));
 }
 
 }  // namespace

@@ -930,7 +930,7 @@ TEST(timing_window, clamped_to_max)
     TimingSampleWindow<int64_t> window(1000);
 
     // Fill up to clamped max
-    for (size_t i = 0; i < max_timing_sample_window_size + 10; ++i) {
+    for (size_t i = 0; i < (max_timing_sample_window_size + 10); ++i) {
         window.push(static_cast<int64_t>(i));
     }
 

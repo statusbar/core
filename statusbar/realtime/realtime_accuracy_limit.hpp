@@ -79,7 +79,7 @@ class AccuracyLimit
     {
         AccuracyVerdict const verdict{
             .usable = quality.within(limit_, now),
-            .timeline_changed = judged_ && quality.epoch != epoch_,
+            .timeline_changed = judged_ && (quality.epoch != epoch_),
             .accuracy = quality.uncertainty(now)};
         note(verdict, now);
         epoch_ = quality.epoch;
@@ -98,13 +98,13 @@ class AccuracyLimit
         if (verdict.timeline_changed) {
             ++record_.timeline_changes;
         }
-        if (usable_ && !verdict.usable) {
+        if (usable_ && (!verdict.usable)) {
             ++record_.excursions;
         }
-        if (was_usable_ && !usable_ && now > last_) {
+        if (was_usable_ && (!usable_) && (now > last_)) {
             record_.outside += now - last_;
         }
-        if (verdict.usable && verdict.accuracy > record_.worst_usable) {
+        if (verdict.usable && (verdict.accuracy > record_.worst_usable)) {
             record_.worst_usable = verdict.accuracy;
         }
         remember(verdict, now);

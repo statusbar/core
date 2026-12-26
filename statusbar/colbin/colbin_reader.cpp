@@ -33,7 +33,7 @@ auto io_failure() noexcept -> std::error_code
 }  // namespace
 
 auto Reader::open(std::filesystem::path const& path) -> StatusValue<Reader>
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     int const fd = ::open(path.c_str(), O_RDONLY);
     if (fd < 0) {
         return std::unexpected{io_failure()};
@@ -87,7 +87,7 @@ auto Reader::open(std::filesystem::path const& path) -> StatusValue<Reader>
     // UINT32_MAX cannot wrap `HEADER_PREAMBLE_BYTES + schema_len` to 0 and
     // bypass the bound. The widened value is also bounded against file_size.
     uint64_t const header_required = static_cast<uint64_t>(HEADER_PREAMBLE_BYTES) + schema_len;
-    if (header_required > file_size || header_total < header_required || header_total > file_size) {
+    if ((header_required > file_size) || (header_total < header_required) || (header_total > file_size)) {
         ::munmap(mapped, file_size);
         ::close(fd);
         return std::unexpected{make_error_code(ColbinError::truncated_header)};

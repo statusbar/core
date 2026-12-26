@@ -57,7 +57,7 @@ class PresentationSlotMap
     explicit PresentationSlotMap(int64_t slot_width_ns) noexcept
         : slot_width_ns_{slot_width_ns}
     {
-        STATUSBAR_ASSERT(slot_width_ns_ > 0 && "PresentationSlotMap: slot_width_ns must be > 0");
+        STATUSBAR_ASSERT((slot_width_ns_ > 0) && "PresentationSlotMap: slot_width_ns must be > 0");
     }
 
     /// Width of one slot in ns.
@@ -160,13 +160,13 @@ class PresentationSlotMap
     /// always positive in practice.
     [[nodiscard]] auto quantize(int64_t time_ns) const noexcept -> int64_t
     {
-        STATUSBAR_ASSERT(time_ns >= 0 && "PresentationSlotMap: time_ns must be non-negative");
+        STATUSBAR_ASSERT((time_ns >= 0) && "PresentationSlotMap: time_ns must be non-negative");
         return (time_ns / slot_width_ns_) * slot_width_ns_;
     }
 
     [[nodiscard]] auto index_for(int64_t time_ns) const noexcept -> size_t
     {
-        STATUSBAR_ASSERT(time_ns >= 0 && "PresentationSlotMap: time_ns must be non-negative");
+        STATUSBAR_ASSERT((time_ns >= 0) && "PresentationSlotMap: time_ns must be non-negative");
         return static_cast<size_t>((time_ns / slot_width_ns_) % static_cast<int64_t>(Capacity));
     }
 

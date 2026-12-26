@@ -31,7 +31,7 @@ struct Client
     explicit Client(net::SocketAddress const& to)
     {
         fd = ::socket(to.family(), SOCK_STREAM, 0);
-        if (fd >= 0 && ::connect(fd, to.sockaddr(), to.length()) < 0) {
+        if ((fd >= 0) && (::connect(fd, to.sockaddr(), to.length()) < 0)) {
             ::close(fd);
             fd = -1;
         }
@@ -126,7 +126,7 @@ auto parse_server_frames(std::vector<uint8_t> const& bytes) -> std::vector<Serve
     while (at < bytes.size()) {
         WsFrameHeader header;
         auto const state = ws_parse_frame_header(std::span<uint8_t const>{bytes.data() + at, bytes.size() - at}, header);
-        if (state != WsParse::ok || at + header.header_len + header.payload_len > bytes.size()) {
+        if ((state != WsParse::ok) || ((at + header.header_len + header.payload_len) > bytes.size())) {
             break;
         }
         EXPECT_FALSE(header.masked);  // server frames are never masked

@@ -65,11 +65,11 @@ auto monitor_tripwire(
             // always whole — no torn read between the latch and payload.
             while (!tripwire.event_ready()) {
                 // Local running flag allows direct stop() without global shutdown
-                if (running_flag != nullptr && !running_flag->load(std::memory_order_acquire)) {
+                if ((running_flag != nullptr) && (!running_flag->load(std::memory_order_acquire))) {
                     break;
                 }
                 // Stop token signals shutdown
-                if (shutdown_token != nullptr && shutdown_token->stop_requested()) {
+                if ((shutdown_token != nullptr) && shutdown_token->stop_requested()) {
                     break;
                 }
                 ::usleep(static_cast<useconds_t>(poll_interval_us));
@@ -108,7 +108,7 @@ auto monitor_tripwire(
 }
 
 auto TraceController::start() -> bool
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // If tracing is disabled, explicitly disable any existing ftrace tracer
     // to ensure zero overhead, then mark as started
     if (!cfg_.enable_tracing) {
@@ -141,7 +141,7 @@ auto TraceController::start() -> bool
     // past the width of `unsigned`. CPUs >= 32 require comma-separated
     // bitmask groups in /sys/.../tracing_cpumask, which this code path
     // doesn't generate — better to refuse than to emit a malformed mask.
-    int const cpu_bit = (cfg_.cpu < 0 || cfg_.cpu > 31) ? 0 : cfg_.cpu;
+    int const cpu_bit = ((cfg_.cpu < 0) || (cfg_.cpu > 31)) ? 0 : cfg_.cpu;
     unsigned const mask = 1U << static_cast<unsigned>(cpu_bit);
     char mask_hex[64];
     std::snprintf(mask_hex, sizeof(mask_hex), "%x\n", mask);
@@ -211,7 +211,7 @@ auto TraceController::start() -> bool
 }
 
 auto TraceController::capture(std::string const& reason) const -> CaptureResult
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     CaptureResult result;
 
     // If tracing is disabled, just log the reason
@@ -244,7 +244,7 @@ auto TraceController::capture(std::string const& reason) const -> CaptureResult
 
         // Try to save snapshot - check if it worked
         std::string snapshot_data;
-        if (detail::read_all(snapshot.c_str(), snapshot_data) && !snapshot_data.empty()) {
+        if (detail::read_all(snapshot.c_str(), snapshot_data) && (!snapshot_data.empty())) {
             std::string const output_path = cfg_.out_dir + "/rt_snapshot.txt";
             int const fd = ::open(output_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
             if (fd >= 0) {
@@ -259,7 +259,7 @@ auto TraceController::capture(std::string const& reason) const -> CaptureResult
     if (!result.success) {
         // Fallback to trace buffer
         std::string trace_data;
-        if (detail::read_all(trace.c_str(), trace_data) && !trace_data.empty()) {
+        if (detail::read_all(trace.c_str(), trace_data) && (!trace_data.empty())) {
             std::string const output_path = cfg_.out_dir + "/rt_trace.txt";
             int const fd = ::open(output_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
             if (fd >= 0) {

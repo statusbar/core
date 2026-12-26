@@ -77,7 +77,7 @@ struct WaitResult
 [[nodiscard]] constexpr auto wait_result(Nanoseconds error, Nanoseconds period) noexcept -> WaitResult
 {
     // A period of zero can be asked for on a command line: never divide by it.
-    int64_t const skipped_counts = (period > Nanoseconds::zero() && error > period) ? (error / period) : 0;
+    int64_t const skipped_counts = ((period > Nanoseconds::zero()) && (error > period)) ? (error / period) : 0;
     return {.error = error, .skipped_counts = skipped_counts};
 }
 
@@ -173,7 +173,7 @@ class TimerSchedule
     /// @return true when the grid was laid again
     auto follow_timeline(MonotonicRawClock::time_point raw_now) -> bool
     {
-        if (!timeline_changed() || !is_ready()) {
+        if ((!timeline_changed()) || (!is_ready())) {
             return false;
         }
         // The timeline is noted before the instant is converted on it: had
@@ -241,7 +241,7 @@ class TimerSchedule
         step(wait.skipped_counts + 1);
         if (timeline_changed()) {
             (void)follow_timeline(woke);
-        } else if (config_.resync_interval_cycles > 0 && (wake_count_ % config_.resync_interval_cycles) == 0) {
+        } else if ((config_.resync_interval_cycles > 0) && ((wake_count_ % config_.resync_interval_cycles) == 0)) {
             deadline_ = fresh_deadline();
         }
     }

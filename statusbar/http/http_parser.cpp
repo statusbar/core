@@ -11,7 +11,7 @@ namespace {
 
 [[nodiscard]] auto ascii_lower(char c) noexcept -> char
 {
-    return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c;
+    return ((c >= 'A') && (c <= 'Z')) ? char(c - 'A' + 'a') : c;
 }
 
 [[nodiscard]] auto iequals(std::string_view a, std::string_view b) noexcept -> bool
@@ -30,7 +30,7 @@ namespace {
 /// RFC 9110 token characters (header names, methods).
 [[nodiscard]] auto is_tchar(char c) noexcept -> bool
 {
-    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+    if (((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z')) || ((c >= '0') && (c <= '9'))) {
         return true;
     }
     switch (c) {
@@ -57,13 +57,13 @@ namespace {
 
 [[nodiscard]] auto hex_nibble(char c) noexcept -> int
 {
-    if (c >= '0' && c <= '9') {
+    if ((c >= '0') && (c <= '9')) {
         return c - '0';
     }
-    if (c >= 'a' && c <= 'f') {
+    if ((c >= 'a') && (c <= 'f')) {
         return c - 'a' + 10;
     }
-    if (c >= 'A' && c <= 'F') {
+    if ((c >= 'A') && (c <= 'F')) {
         return c - 'A' + 10;
     }
     return -1;
@@ -71,10 +71,10 @@ namespace {
 
 [[nodiscard]] auto trim_ows(std::string_view v) noexcept -> std::string_view
 {
-    while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) {
+    while ((!v.empty()) && ((v.front() == ' ') || (v.front() == '\t'))) {
         v.remove_prefix(1);
     }
-    while (!v.empty() && (v.back() == ' ' || v.back() == '\t')) {
+    while ((!v.empty()) && ((v.back() == ' ') || (v.back() == '\t'))) {
         v.remove_suffix(1);
     }
     return v;
@@ -147,27 +147,27 @@ auto HttpParser::parse(std::span<uint8_t const> buffer) noexcept -> ParseState
         return state_;
     }
     auto const* data = reinterpret_cast<char const*>(buffer.data());  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-    while (phase_ != Phase::done) {
+    while (phase_ != Phase::done) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
         // Find the next line terminator, resuming where the last feed
         // stopped scanning.
         size_t i = scanned_;
-        while (i < buffer.size() && buffer[i] != '\n') {
+        while ((i < buffer.size()) && (buffer[i] != '\n')) {
             ++i;
         }
         if (i >= buffer.size()) {
             scanned_ = i;
             // Enforce limits on the still-incomplete line so an attacker
             // cannot park an endless line in the rx buffer.
-            if (phase_ == Phase::request_line && (i - consumed_) > limits_.max_request_line) {
+            if ((phase_ == Phase::request_line) && ((i - consumed_) > limits_.max_request_line)) {
                 return fail(414);
             }
-            if (phase_ == Phase::headers && head_bytes_after_line_ + (i - consumed_) > limits_.max_header_block) {
+            if ((phase_ == Phase::headers) && ((head_bytes_after_line_ + (i - consumed_)) > limits_.max_header_block)) {
                 return fail(431);
             }
             return state_;
         }
         size_t end = i;
-        if (end > consumed_ && buffer[end - 1] == '\r') {
+        if ((end > consumed_) && (buffer[end - 1] == '\r')) {
             --end;
         }
         std::string_view const line{data + consumed_, end - consumed_};
@@ -209,13 +209,13 @@ auto HttpParser::parse(std::span<uint8_t const> buffer) noexcept -> ParseState
 }
 
 auto HttpParser::parse_request_line(std::string_view line) noexcept -> bool
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     auto const sp1 = line.find(' ');
     if (sp1 == std::string_view::npos) {
         return fail(400), false;
     }
     auto const sp2 = line.find(' ', sp1 + 1);
-    if (sp2 == std::string_view::npos || line.find(' ', sp2 + 1) != std::string_view::npos) {
+    if ((sp2 == std::string_view::npos) || (line.find(' ', sp2 + 1) != std::string_view::npos)) {
         return fail(400), false;
     }
     auto const method = line.substr(0, sp1);
@@ -233,7 +233,7 @@ auto HttpParser::parse_request_line(std::string_view line) noexcept -> bool
     } else if (method == "OPTIONS") {
         request_.method = HttpMethod::options;
     } else {
-        bool const token = !method.empty() && std::all_of(method.begin(), method.end(), is_tchar);
+        bool const token = (!method.empty()) && std::all_of(method.begin(), method.end(), is_tchar);
         return fail(token ? 501 : 400), false;
     }
 
@@ -249,12 +249,12 @@ auto HttpParser::parse_request_line(std::string_view line) noexcept -> bool
 
     // Origin-form only: an embedded server has no use for absolute-form,
     // authority-form, or asterisk-form targets.
-    if (target.empty() || target.front() != '/') {
+    if (target.empty() || (target.front() != '/')) {
         return fail(400), false;
     }
     for (char const c : target) {
         auto const b = uint8_t(c);
-        if (b < 0x21 || b > 0x7E) {
+        if ((b < 0x21) || (b > 0x7E)) {
             return fail(400), false;  // control bytes, space, or non-ASCII
         }
     }
@@ -265,23 +265,23 @@ auto HttpParser::parse_request_line(std::string_view line) noexcept -> bool
 }
 
 auto HttpParser::decode_and_normalize_path(std::string_view raw) noexcept -> bool
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     // Pass 1: percent-decode into path_. Encoded NUL is an attack, and an
     // encoded '/' would alter segmentation after decoding — both refused.
     size_t n = 0;
     for (size_t i = 0; i < raw.size(); ++i) {
         char c = raw[i];
-        if (c == '%') {
-            if (i + 2 >= raw.size()) {
+        if (c == '%') {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+            if ((i + 2) >= raw.size()) {
                 return fail(400), false;
             }
             int const hi = hex_nibble(raw[i + 1]);
             int const lo = hex_nibble(raw[i + 2]);
-            if (hi < 0 || lo < 0) {
+            if ((hi < 0) || (lo < 0)) {
                 return fail(400), false;
             }
             c = char((hi << 4) | lo);
-            if (c == '\0' || c == '/') {
+            if ((c == '\0') || (c == '/')) {
                 return fail(400), false;
             }
             i += 2;
@@ -299,17 +299,17 @@ auto HttpParser::decode_and_normalize_path(std::string_view raw) noexcept -> boo
     while (i < in.size()) {
         // in[i] == '/' by construction.
         size_t j = i + 1;
-        while (j < in.size() && in[j] != '/') {
+        while ((j < in.size()) && (in[j] != '/')) {
             ++j;
         }
         auto const seg = in.substr(i + 1, j - i - 1);
-        if (seg.empty() || seg == ".") {
+        if (seg.empty() || (seg == ".")) {
             trailing_slash = true;  // collapse "//", drop "."
         } else if (seg == "..") {
             if (out == 0) {
                 return fail(400), false;
             }
-            while (out > 0 && path_[out - 1] != '/') {
+            while ((out > 0) && (path_[out - 1] != '/')) {
                 --out;
             }
             --out;  // drop the '/' too
@@ -334,12 +334,12 @@ auto HttpParser::decode_and_normalize_path(std::string_view raw) noexcept -> boo
 }
 
 auto HttpParser::parse_header_line(std::string_view line) noexcept -> bool
-{
-    if (line.front() == ' ' || line.front() == '\t') {
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    if ((line.front() == ' ') || (line.front() == '\t')) {
         return fail(400), false;  // obs-fold is obsolete
     }
     auto const colon = line.find(':');
-    if (colon == std::string_view::npos || colon == 0) {
+    if ((colon == std::string_view::npos) || (colon == 0)) {
         return fail(400), false;
     }
     auto const name = line.substr(0, colon);
@@ -352,7 +352,7 @@ auto HttpParser::parse_header_line(std::string_view line) noexcept -> bool
     // (obs-text) get the same verdict whether char is signed or not.
     for (char const c : value) {
         auto const b = uint8_t(c);
-        if ((b < 0x20 || b == 0x7F) && b != '\t') {
+        if (((b < 0x20) || (b == 0x7F)) && (b != '\t')) {
             return fail(400), false;
         }
     }
@@ -372,7 +372,7 @@ auto HttpParser::parse_header_line(std::string_view line) noexcept -> bool
         }
         uint64_t length = 0;
         for (char const c : value) {
-            if (c < '0' || c > '9' || length > (UINT64_MAX - 9) / 10) {
+            if ((c < '0') || (c > '9') || (length > ((UINT64_MAX - 9) / 10))) {
                 return fail(400), false;
             }
             length = (length * 10) + uint64_t(c - '0');
@@ -395,11 +395,11 @@ auto HttpParser::parse_header_line(std::string_view line) noexcept -> bool
 
 auto HttpParser::finish_head() noexcept -> bool
 {
-    if (request_.version_minor == 1 && !seen_host_) {
+    if ((request_.version_minor == 1) && (!seen_host_)) {
         return fail(400), false;
     }
     request_.keep_alive = request_.version_minor == 1 ? !seen_connection_close_ : seen_connection_keep_alive_;
-    if ((request_.method == HttpMethod::put || request_.method == HttpMethod::post) && !request_.has_content_length) {
+    if (((request_.method == HttpMethod::put) || (request_.method == HttpMethod::post)) && (!request_.has_content_length)) {
         return fail(411), false;
     }
     request_.headers = std::span<HttpHeader const>{headers_.data(), header_count_};

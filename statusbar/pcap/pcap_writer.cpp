@@ -97,7 +97,7 @@ auto FileWriter::write_packet(uint64_t timestamp_us, std::span<uint8_t const> pa
 }
 
 auto FileWriter::write_packet(uint64_t timestamp_us, std::span<uint8_t const> packet, uint32_t original_len) -> Status
-{
+{  // NOLINT(statusbar-block-statements) a long block that waits for a split
     if (original_len < packet.size()) {
         return failure(PcapError::invalid_original_length);
     }
@@ -114,7 +114,7 @@ auto FileWriter::write_packet(uint64_t timestamp_us, std::span<uint8_t const> pa
     }
     // fwrite(ptr, 0, 1) returns 0, which is indistinguishable from a write
     // error, so an empty packet writes its header and nothing else.
-    if (!packet.empty() && std::fwrite(packet.data(), packet.size(), 1, file_.get()) != 1) {
+    if ((!packet.empty()) && (std::fwrite(packet.data(), packet.size(), 1, file_.get()) != 1)) {
         return failure(PcapError::file_write_failed);
     }
     return success();

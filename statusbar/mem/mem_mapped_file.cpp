@@ -83,7 +83,7 @@ namespace {
 {
     uint64_t const left = options.offset <= size ? size - options.offset : 0;
     uint64_t const length = options.length ? uint64_t{*options.length} : left;
-    bool const fits = options.offset <= size && length <= left && static_cast<size_t>(length) == length;  // 32-bit size_t
+    bool const fits = (options.offset <= size) && (length <= left) && (static_cast<size_t>(length) == length);  // 32-bit size_t
     return fits ? StatusValue<size_t>{static_cast<size_t>(length)} : failure(std::errc::invalid_argument);
 }
 
@@ -91,7 +91,7 @@ namespace {
 [[nodiscard]] auto region_length(MapOptions const& options, std::optional<uint64_t> const size, size_t const page) noexcept
     -> StatusValue<size_t>
 {
-    if (options.offset % page != 0 || options.offset > static_cast<uint64_t>(std::numeric_limits<off_t>::max())) {
+    if (((options.offset % page) != 0) || (options.offset > static_cast<uint64_t>(std::numeric_limits<off_t>::max()))) {
         return failure(std::errc::invalid_argument);
     }
     if (!size) {
@@ -165,7 +165,7 @@ namespace {
 [[nodiscard]] auto open_read_only(int const dir_fd, std::string_view const path) noexcept -> StatusValue<int>
 {
     std::array<char, PATH_MAX> name{};
-    if (path.empty() || path.size() >= name.size()) {
+    if (path.empty() || (path.size() >= name.size())) {
         return failure(std::errc::filename_too_long);
     }
     std::memcpy(name.data(), path.data(), path.size());
@@ -218,7 +218,7 @@ auto MappedFile::page_size() noexcept -> size_t
 
 auto MappedFile::page_span(size_t const offset, size_t const length) const noexcept -> std::span<uint8_t const>
 {
-    if (length == 0 || offset >= size_) {
+    if ((length == 0) || (offset >= size_)) {
         return {};
     }
     size_t const page = page_size();

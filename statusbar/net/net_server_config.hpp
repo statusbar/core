@@ -22,7 +22,7 @@ namespace statusbar::net {
 /// Check whether a DSCP value is valid (0..63) or unset (-1).
 [[nodiscard]] constexpr auto is_valid_dscp(int dscp) noexcept -> bool
 {
-    return dscp == -1 || (dscp >= 0 && dscp <= 63);
+    return (dscp == -1) || ((dscp >= 0) && (dscp <= 63));
 }
 
 /// Common server configuration extracted from config::Config.

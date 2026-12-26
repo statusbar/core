@@ -36,13 +36,13 @@ namespace {
 /// a-z -> z-a, A-Z -> Z-A, 0-9 -> 9-0, others unchanged
 [[nodiscard]] constexpr auto mirror_char(uint8_t ch) noexcept -> uint8_t
 {
-    if (ch >= 'a' && ch <= 'z') {
+    if ((ch >= 'a') && (ch <= 'z')) {
         return static_cast<uint8_t>('z' - (ch - 'a'));
     }
-    if (ch >= 'A' && ch <= 'Z') {
+    if ((ch >= 'A') && (ch <= 'Z')) {
         return static_cast<uint8_t>('Z' - (ch - 'A'));
     }
-    if (ch >= '0' && ch <= '9') {
+    if ((ch >= '0') && (ch <= '9')) {
         return static_cast<uint8_t>('9' - (ch - '0'));
     }
     return ch;

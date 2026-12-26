@@ -72,7 +72,7 @@ template <std::signed_integral T>
 {
     constexpr T MAX = std::numeric_limits<T>::max();
     constexpr T MIN = std::numeric_limits<T>::min();
-    return b >= T{0} ? a <= MAX - b : a >= MIN - b;
+    return b >= T{0} ? a <= (MAX - b) : a >= (MIN - b);
 }
 
 template <std::signed_integral T>
@@ -80,7 +80,7 @@ template <std::signed_integral T>
 {
     constexpr T MAX = std::numeric_limits<T>::max();
     constexpr T MIN = std::numeric_limits<T>::min();
-    return b >= T{0} ? a >= MIN + b : a <= MAX + b;
+    return b >= T{0} ? a >= (MIN + b) : a <= (MAX + b);
 }
 
 /// Whether `a * b` fits, for factors that are neither 0 nor -1: every
@@ -91,18 +91,18 @@ template <std::signed_integral T>
     constexpr T MAX = std::numeric_limits<T>::max();
     constexpr T MIN = std::numeric_limits<T>::min();
     if ((a > T{0}) == (b > T{0})) {
-        return a > T{0} ? a <= MAX / b : a >= MAX / b;
+        return a > T{0} ? a <= (MAX / b) : a >= (MAX / b);
     }
-    return a > T{0} ? b >= MIN / a : a >= MIN / b;
+    return a > T{0} ? b >= (MIN / a) : a >= (MIN / b);
 }
 
 template <std::signed_integral T>
 [[nodiscard]] constexpr auto signed_can_multiply(T a, T b) noexcept -> bool
 {
-    if (a == T{0} || b == T{0}) {
+    if ((a == T{0}) || (b == T{0})) {
         return true;
     }
-    if (a == T{-1} || b == T{-1}) {
+    if ((a == T{-1}) || (b == T{-1})) {
         // Only the most negative value has no negation.
         return (a == T{-1} ? b : a) != std::numeric_limits<T>::min();
     }

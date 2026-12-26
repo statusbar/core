@@ -107,7 +107,7 @@ class LinkMonitor : public Pollable
         if (!up.has_value()) {
             return;
         }
-        if (!last_up_.has_value() || *last_up_ != *up) {
+        if ((!last_up_.has_value()) || (*last_up_ != *up)) {
             last_up_ = up;
             if (on_change_) {
                 on_change_(*up, now_ns);

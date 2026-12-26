@@ -179,7 +179,7 @@ TEST(tc_qdisc, the_client_installs_a_receive_timeout)
     timeval timeout{};
     socklen_t length = sizeof(timeout);
     EXPECT_EQ(::getsockopt(client.fd(), SOL_SOCKET, SO_RCVTIMEO, &timeout, &length), 0);
-    EXPECT_TRUE(timeout.tv_sec > 0 || timeout.tv_usec > 0);
+    EXPECT_TRUE((timeout.tv_sec > 0) || (timeout.tv_usec > 0));
 }
 // The whole question through a socket of its own, unprivileged: loopback has
 // no mqprio root, so no queue its frames reach is a timed one.

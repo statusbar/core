@@ -91,7 +91,7 @@ class ToldClient
     /// Everything the engine has written to this peer since the last call.
     [[nodiscard]] auto received() const -> std::string
     {
-        if (!connected() || wire_->generation(*slot_) != generation_) {
+        if ((!connected()) || (wire_->generation(*slot_) != generation_)) {
             return {};
         }
         auto const bytes = wire_->written(*slot_);
@@ -130,7 +130,7 @@ class ToldClient
     /// Whether the slot still holds the connection this peer made.
     [[nodiscard]] auto mine() const noexcept -> bool
     {
-        return connected() && wire_->is_open(*slot_) && wire_->generation(*slot_) == generation_;
+        return connected() && wire_->is_open(*slot_) && (wire_->generation(*slot_) == generation_);
     }
 
     net::ToldConnectionTransport* wire_;

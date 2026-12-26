@@ -194,7 +194,7 @@ TEST(interface_info, rx_ring_change_decides_without_a_nic)
 {
     RingParams const params{.rx_max = 4096, .tx_max = 4096, .rx = 256, .tx = 256};
     auto const same = rx_ring_change(params, 256);
-    EXPECT_TRUE(same.has_value() && !*same);
+    EXPECT_TRUE(same.has_value() && (!*same));
     auto const bigger = rx_ring_change(params, 2048);
     EXPECT_TRUE(bigger.has_value() && *bigger);
     auto const most = rx_ring_change(params, 4096);

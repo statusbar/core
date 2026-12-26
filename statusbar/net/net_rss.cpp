@@ -26,7 +26,7 @@ auto rss_indirection_all(size_t const entries, uint32_t const queue_id) -> RssIn
 
 auto rss_steered_to(std::span<uint32_t const> const table, uint32_t const queue_id) noexcept -> bool
 {
-    return !table.empty() && std::ranges::all_of(table, [queue_id](uint32_t const queue) { return queue == queue_id; });
+    return (!table.empty()) && std::ranges::all_of(table, [queue_id](uint32_t const queue) { return queue == queue_id; });
 }
 
 namespace detail {
@@ -39,7 +39,7 @@ auto plan_rss_steer(std::span<uint32_t const> const current, uint32_t const rx_q
     }
     // rx_queues == 0 means the NIC would not say how many it has; the driver's
     // own check is then all there is.
-    if (rx_queues != 0 && queue_id >= rx_queues) {
+    if ((rx_queues != 0) && (queue_id >= rx_queues)) {
         return failure(std::make_error_code(std::errc::invalid_argument));
     }
     RssSteerPlan plan{.previous = RssIndirection(current.begin(), current.end()), .wanted = std::nullopt};
@@ -58,7 +58,7 @@ namespace {
 // ethtool_rxfh_indir is { __u32 cmd; __u32 size; __u32 ring_index[]; }. It is
 // built as a vector of words rather than a byte buffer and a cast: the words
 // are the layout, and a word vector is correctly aligned by construction.
-static_assert(sizeof(ethtool_rxfh_indir) == 2 * sizeof(uint32_t));
+static_assert(sizeof(ethtool_rxfh_indir) == (2 * sizeof(uint32_t)));
 constexpr size_t IndirHeaderWords = 2;
 
 /// Hand `words` to SIOCETHTOOL as the ifr_data payload.

@@ -9,6 +9,9 @@
 #include <atomic>
 #include <cerrno>
 #include <cstring>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -30,101 +33,169 @@ auto io_failure() noexcept -> std::error_code
     return {errno, std::generic_category()};
 }
 
-}  // namespace
+/// A 32-bit field of the header, as the file stores it.
+[[nodiscard]] auto read_u32(uint8_t const* base, uint32_t offset) noexcept -> uint32_t
+{
+    uint32_t value = 0;
+    std::memcpy(&value, base + offset, sizeof(value));
+    return value;
+}
 
-auto Reader::open(std::filesystem::path const& path) -> StatusValue<Reader>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    int const fd = ::open(path.c_str(), O_RDONLY);
-    if (fd < 0) {
-        return std::unexpected{io_failure()};
-    }
+/// The size of an open file, which has to hold at least the header's
+/// preamble.
+[[nodiscard]] auto mappable_size(int fd) noexcept -> StatusValue<uint64_t>
+{
     struct stat st{};
     if (::fstat(fd, &st) < 0) {
-        auto const ec = io_failure();
-        ::close(fd);
-        return std::unexpected{ec};
+        return std::unexpected{io_failure()};
     }
     uint64_t const file_size = static_cast<uint64_t>(st.st_size);
     if (file_size < HEADER_PREAMBLE_BYTES) {
-        ::close(fd);
         return std::unexpected{make_error_code(ColbinError::truncated_header)};
     }
+    return file_size;
+}
 
-    void* mapped = ::mmap(nullptr, file_size, PROT_READ, MAP_SHARED, fd, 0);
-    if (mapped == MAP_FAILED) {
-        auto const ec = io_failure();
-        ::close(fd);
-        return std::unexpected{ec};
+/// Map the whole of an open file for reading.
+[[nodiscard]] auto map_whole_file(int fd) noexcept -> StatusValue<std::span<uint8_t const>>
+{
+    auto const file_size = mappable_size(fd);
+    if (!file_size) {
+        return std::unexpected{file_size.error()};
     }
-    auto const* base = static_cast<uint8_t const*>(mapped);
+    void* const mapped = ::mmap(nullptr, *file_size, PROT_READ, MAP_SHARED, fd, 0);
+    if (mapped == MAP_FAILED) {
+        return std::unexpected{io_failure()};
+    }
+    return std::span<uint8_t const>{static_cast<uint8_t const*>(mapped), *file_size};
+}
 
+/// Check the magic, the format version and the byte order of a mapped
+/// file.
+[[nodiscard]] auto check_identity(uint8_t const* base) noexcept -> Status
+{
     if (std::memcmp(base + OFFSET_MAGIC, MAGIC.data(), MAGIC.size()) != 0) {
-        ::munmap(mapped, file_size);
-        ::close(fd);
         return std::unexpected{make_error_code(ColbinError::bad_magic)};
     }
-    uint32_t version = 0;
-    std::memcpy(&version, base + OFFSET_VERSION, sizeof(version));
-    if (version != FORMAT_VERSION) {
-        ::munmap(mapped, file_size);
-        ::close(fd);
+    if (read_u32(base, OFFSET_VERSION) != FORMAT_VERSION) {
         return std::unexpected{make_error_code(ColbinError::unsupported_version)};
     }
-    uint32_t endian = 0;
-    std::memcpy(&endian, base + OFFSET_ENDIAN, sizeof(endian));
-    if (endian != ENDIAN_MARKER) {
-        ::munmap(mapped, file_size);
-        ::close(fd);
+    if (read_u32(base, OFFSET_ENDIAN) != ENDIAN_MARKER) {
         return std::unexpected{make_error_code(ColbinError::endian_mismatch)};
     }
-    uint32_t header_total = 0;
-    std::memcpy(&header_total, base + OFFSET_HEADER_TOTAL, sizeof(header_total));
-    uint32_t row_size = 0;
-    std::memcpy(&row_size, base + OFFSET_ROW_SIZE, sizeof(row_size));
-    uint32_t schema_len = 0;
-    std::memcpy(&schema_len, base + OFFSET_SCHEMA_LEN, sizeof(schema_len));
+    return success();
+}
+
+/// The sizes a file's header declares.
+struct HeaderSizes
+{
+    uint32_t header_total{0};
+    uint32_t row_size{0};
+    uint32_t schema_len{0};
+};
+
+/// Read the sizes a header declares and hold them against the file's own
+/// size.
+[[nodiscard]] auto read_header_sizes(uint8_t const* base, uint64_t file_size) noexcept -> StatusValue<HeaderSizes>
+{
+    HeaderSizes const sizes{
+        .header_total = read_u32(base, OFFSET_HEADER_TOTAL),
+        .row_size = read_u32(base, OFFSET_ROW_SIZE),
+        .schema_len = read_u32(base, OFFSET_SCHEMA_LEN),
+    };
     // Compute the minimum header size in uint64 so a hostile schema_len near
     // UINT32_MAX cannot wrap `HEADER_PREAMBLE_BYTES + schema_len` to 0 and
     // bypass the bound. The widened value is also bounded against file_size.
-    uint64_t const header_required = static_cast<uint64_t>(HEADER_PREAMBLE_BYTES) + schema_len;
-    if ((header_required > file_size) || (header_total < header_required) || (header_total > file_size)) {
-        ::munmap(mapped, file_size);
-        ::close(fd);
+    uint64_t const header_required = static_cast<uint64_t>(HEADER_PREAMBLE_BYTES) + sizes.schema_len;
+    if ((header_required > file_size) || (sizes.header_total < header_required) || (sizes.header_total > file_size)) {
         return std::unexpected{make_error_code(ColbinError::truncated_header)};
     }
-    if (row_size == 0) {
-        ::munmap(mapped, file_size);
-        ::close(fd);
+    if (sizes.row_size == 0) {
         return std::unexpected{make_error_code(ColbinError::invalid_schema)};
     }
-    // Reinterpreting memory-mapped file bytes as char — mmap returns void*, the cast to char* is well-defined for byte access.
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-    std::string_view const schema_text{reinterpret_cast<char const*>(base + HEADER_PREAMBLE_BYTES), schema_len};
+    return sizes;
+}
+
+/// Parse a schema's text and resolve its columns; the row size they come
+/// to has to be the one the header declares.
+[[nodiscard]] auto resolve_columns(std::string_view schema_text, uint32_t row_size) -> StatusValue<std::vector<ResolvedColumn>>
+{
     auto cols = parse_schema(schema_text);
     if (!cols) {
-        ::munmap(mapped, file_size);
-        ::close(fd);
         return std::unexpected{cols.error()};
     }
     auto resolved = resolve_schema(*cols);
     if (resolved.row_size != row_size) {
-        ::munmap(mapped, file_size);
-        ::close(fd);
         return std::unexpected{make_error_code(ColbinError::schema_row_size_mismatch)};
     }
+    return std::move(resolved.columns);
+}
 
+}  // namespace
+
+auto Reader::open(std::filesystem::path const& path) -> StatusValue<Reader>
+{
+    // The reader owns the descriptor and the mapping as soon as it has
+    // them, so every early return below closes and unmaps what was taken.
     Reader r;
-    r.fd_ = fd;
-    r.base_ = base;
-    r.mapped_size_ = file_size;
-    r.header_total_ = header_total;
-    r.row_size_ = row_size;
+    r.fd_ = ::open(path.c_str(), O_RDONLY);
+    if (r.fd_ < 0) {
+        return std::unexpected{io_failure()};
+    }
+    if (auto const mapped = r.map_file(); !mapped) {
+        return std::unexpected{mapped.error()};
+    }
+    if (auto const loaded = r.load_layout(); !loaded) {
+        return std::unexpected{loaded.error()};
+    }
+    return r;
+}
+
+/// Map the whole file, which is open, for reading.
+auto Reader::map_file() -> Status
+{
+    auto const mapping = map_whole_file(fd_);
+    if (!mapping) {
+        return std::unexpected{mapping.error()};
+    }
+    base_ = mapping->data();
+    mapped_size_ = mapping->size();
+    return success();
+}
+
+/// Check the header of the mapped file and take its sizes, then its
+/// schema.
+auto Reader::load_layout() -> Status
+{
+    if (auto const identity = check_identity(base_); !identity) {
+        return identity;
+    }
+    auto const sizes = read_header_sizes(base_, mapped_size_);
+    if (!sizes) {
+        return std::unexpected{sizes.error()};
+    }
+    header_total_ = sizes->header_total;
+    row_size_ = sizes->row_size;
+    return load_schema(sizes->schema_len);
+}
+
+/// Take the schema that follows the header's preamble, and with it the
+/// number of rows the mapping can hold.
+auto Reader::load_schema(uint32_t schema_len) -> Status
+{
+    // Reinterpreting memory-mapped file bytes as char — mmap returns void*, the cast to char* is well-defined for byte access.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    std::string_view const schema_text{reinterpret_cast<char const*>(base_ + HEADER_PREAMBLE_BYTES), schema_len};
+    auto columns = resolve_columns(schema_text, row_size_);
+    if (!columns) {
+        return std::unexpected{columns.error()};
+    }
+    schema_ = std::move(*columns);
     // Physical capacity of the mmap: the file-stored `committed_rows` field
     // is clamped to this in row_count() so multiplications by row_size_
     // cannot exceed the mapped region.
-    r.max_rows_ = row_size > 0 ? (file_size - header_total) / row_size : 0;
-    r.schema_ = std::move(resolved.columns);
-    return r;
+    max_rows_ = row_size_ > 0 ? (mapped_size_ - header_total_) / row_size_ : 0;
+    return success();
 }
 
 Reader::Reader(Reader&& other) noexcept

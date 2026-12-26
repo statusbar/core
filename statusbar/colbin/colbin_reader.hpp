@@ -47,6 +47,9 @@ class Reader
   private:
     Reader() = default;
     void destroy() noexcept;
+    [[nodiscard]] auto map_file() -> Status;
+    [[nodiscard]] auto load_layout() -> Status;
+    [[nodiscard]] auto load_schema(uint32_t schema_len) -> Status;
 
     int fd_{-1};
     uint8_t const* base_{nullptr};

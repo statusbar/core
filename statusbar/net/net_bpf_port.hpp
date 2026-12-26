@@ -192,6 +192,12 @@ class BpfPortContext
     /// The slot at the top of the free list, taken, holding a frame of
     /// @p length stamped @p now.
     [[nodiscard]] auto take_slot(size_t length, RxTimePoint now) -> EthernetRxSlot;
+
+    /// Send the first @p len bytes of the pool buffer @p handle names, cut
+    /// to what a frame buffer holds, to the destination MAC the frame itself
+    /// carries. Tried again when a signal interrupts it.
+    /// @return What sendto() returned: below zero, with errno set, on failure
+    [[nodiscard]] auto send_buffer(uint64_t handle, size_t len) const noexcept -> ssize_t;
 #elif defined(__APPLE__)
     /// One packet of the BPF read buffer: where its frame starts, how much
     /// of it was captured, and the kernel's stamp.

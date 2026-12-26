@@ -314,199 +314,164 @@ void RawnetContext::close() noexcept
     transmit_only_ = false;
 }
 
+namespace {
+
+/// The link-layer address a frame is sent with: the protocol, the interface
+/// and our own MAC address, as an Ethernet frame for another host.
+[[nodiscard]] auto link_address(uint16_t const ethertype, int const interface_index, Eui48 const& my_mac) noexcept -> sockaddr_ll
+{
+    struct sockaddr_ll socket_address{
+        .sll_family = PF_PACKET,
+        .sll_protocol = htons(ethertype),
+        .sll_ifindex = interface_index,
+        .sll_hatype = 1,  // ARPHRD_ETHER
+        .sll_pkttype = PACKET_OTHERHOST,
+        .sll_halen = ETH_ALEN,
+        .sll_addr = {},
+    };
+    span_copy(std::span{socket_address.sll_addr}.first(ETH_ALEN), make_const_span(my_mac.value));
+    return socket_address;
+}
+
+/// sendto() of one whole frame on a packet socket, tried again when a signal
+/// interrupts it.
+/// @return What sendto() returned: the bytes sent, or below zero with errno set
+[[nodiscard]] auto send_frame(int const fd, std::span<uint8_t const> const frame, sockaddr_ll const& socket_address) noexcept
+    -> ssize_t
+{
+    ssize_t sent_len = 0;
+    do {
+        sent_len = ::sendto(fd, frame.data(), frame.size(), 0, sockaddr_cast(socket_address), sizeof(socket_address));
+    } while ((sent_len < 0) && (errno == EINTR));
+    return sent_len;
+}
+
+/// recv() of one frame from a packet socket, tried again when a signal
+/// interrupts it.
+/// @return What recv() returned: the frame's length, or below zero with errno set
+[[nodiscard]] auto receive_frame(int const fd, std::span<uint8_t> const buffer) noexcept -> ssize_t
+{
+    ssize_t buf_len = 0;
+    do {
+        buf_len = ::recv(fd, buffer.data(), buffer.size(), 0);
+    } while ((buf_len < 0) && (errno == EINTR));
+    return buf_len;
+}
+
+/// L2 header length: 14, or 18 if the frame carries a single 802.1Q VLAN tag
+/// (0x8100 at offset 12). The ETH_P_ALL socket can deliver tagged frames when
+/// RX VLAN offload is off; the tag is stripped so the returned payload always
+/// starts at the upper-layer header. (Untagged frames are unaffected.)
+[[nodiscard]] auto l2_header_length(std::span<uint8_t const> const frame) noexcept -> size_t
+{
+    if (frame.size() < TAGGED_HEADER_SIZE) {
+        return ETHERNET_HEADER_SIZE;
+    }
+    uint16_t const outer_ethertype = (static_cast<uint16_t>(frame[12]) << 8) | frame[13];
+    return (outer_ethertype == TPID_8021Q) ? TAGGED_HEADER_SIZE : ETHERNET_HEADER_SIZE;
+}
+
+/// Copy a received frame out: its addresses to @p dest_mac and @p src_mac
+/// where those are given, and its payload, without a VLAN tag and cut to the
+/// buffer's size, to @p payload_buf.
+/// @return The number of payload bytes copied
+auto copy_payload_out(
+    std::span<uint8_t const> const frame,
+    Eui48* const src_mac,
+    Eui48* const dest_mac,
+    std::span<uint8_t> const payload_buf) noexcept -> ssize_t
+{
+    // Extract MACs
+    if (dest_mac != nullptr) {
+        span_copy(dest_mac->value, frame.subspan(0, 6));
+    }
+    if (src_mac != nullptr) {
+        span_copy(src_mac->value, frame.subspan(6, 6));
+    }
+    size_t const l2_header_len = l2_header_length(frame);
+
+    // Copy payload
+    size_t const payload_len = std::min(frame.size() - l2_header_len, payload_buf.size());
+    span_copy(payload_buf.subspan(0, payload_len), frame.subspan(l2_header_len, payload_len));
+    return static_cast<ssize_t>(payload_len);
+}
+
+/// What a receive that returned @p received gives the caller: a refusal for
+/// a failed or a short read, or the payload of the frame at the front of
+/// @p buffer, copied out as copy_payload_out() does. Call it straight after
+/// the receive: a failed one is told apart by errno.
+/// @return The number of payload bytes copied, or why there are none
+[[nodiscard]] auto delivered_payload(
+    std::span<uint8_t const> const buffer,
+    ssize_t const received,
+    Eui48* const src_mac,
+    Eui48* const dest_mac,
+    std::span<uint8_t> const payload_buf) noexcept -> StatusValue<ssize_t>
+{
+    if (received < 0) {
+        return failure(would_block() ? NetError::would_block : NetError::receive_failed);
+    }
+    if (received < static_cast<ssize_t>(ETHERNET_HEADER_SIZE)) {
+        return failure(NetError::receive_failed);
+    }
+    return success(copy_payload_out(buffer.first(static_cast<size_t>(received)), src_mac, dest_mac, payload_buf));
+}
+
+}  // namespace
+
 [[nodiscard]] auto RawnetContext::send(std::span<uint8_t const> full_frame) const noexcept -> StatusValue<ssize_t>
-{  // NOLINT(statusbar-block-statements) a frame built field by field, then sent: waits for a split
+{
     if (fd_ < 0) {
         return failure(NetError::not_connected);
     }
-
-    // Set up sockaddr_ll
-    struct sockaddr_ll socket_address{};
-    socket_address.sll_family = PF_PACKET;
-    socket_address.sll_protocol = htons(ethertype_);
-    socket_address.sll_ifindex = interface_index_;
-    socket_address.sll_hatype = 1;  // ARPHRD_ETHER
-    socket_address.sll_pkttype = PACKET_OTHERHOST;
-    socket_address.sll_halen = ETH_ALEN;
-    span_copy(std::span{socket_address.sll_addr}.first(ETH_ALEN), make_const_span(my_mac_.value));
-
-    // Send
-    ssize_t sent_len = 0;
-    do {
-        sent_len = ::sendto(fd_, full_frame.data(), full_frame.size(), 0, sockaddr_cast(socket_address), sizeof(socket_address));
-    } while ((sent_len < 0) && (errno == EINTR));
-
-    if (sent_len < 0) {
-        return failure(send_refusal(errno));
-    }
-
-    return success(static_cast<ssize_t>(sent_len - ETHERNET_HEADER_SIZE));
+    auto const socket_address = link_address(ethertype_, interface_index_, my_mac_);
+    return sent_status(send_frame(fd_, full_frame, socket_address), ETHERNET_HEADER_SIZE);
 }
 
 [[nodiscard]] auto RawnetContext::send(Eui48 const* dest_mac, std::span<uint8_t const> payload) noexcept -> StatusValue<ssize_t>
-{  // NOLINT(statusbar-block-statements) a frame built field by field, then sent: waits for a split
+{
     if (fd_ < 0) {
         return failure(NetError::not_connected);
     }
 
     // Build Ethernet frame
     std::array<uint8_t, MAX_ETHERNET_FRAME_SIZE> buffer{};
-    std::span<uint8_t> const buffer_span{buffer};
+    std::span<uint8_t const> const frame = build_frame(buffer, dest_mac, payload);
 
-    // Set up sockaddr_ll
-    struct sockaddr_ll socket_address{};
-    socket_address.sll_family = PF_PACKET;
-    socket_address.sll_protocol = htons(ethertype_);
-    socket_address.sll_ifindex = interface_index_;
-    socket_address.sll_hatype = 1;  // ARPHRD_ETHER
-    socket_address.sll_pkttype = PACKET_OTHERHOST;
-    socket_address.sll_halen = ETH_ALEN;
-    span_copy(std::span{socket_address.sll_addr}.first(ETH_ALEN), make_const_span(my_mac_.value));
-
-    // Destination MAC
-    Eui48 const& dest = (dest_mac != nullptr) ? *dest_mac : default_dest_mac_;
-    span_copy(buffer_span.subspan(0, 6), dest.value);
-
-    // Source MAC
-    span_copy(buffer_span.subspan(6, 6), my_mac_.value);
-
-    // EtherType (network byte order)
-    buffer[12] = static_cast<uint8_t>(ethertype_ >> 8);
-    buffer[13] = static_cast<uint8_t>(ethertype_ & 0xFF);
-
-    // Copy payload
-    size_t const payload_len = std::min(payload.size(), MAX_ETHERNET_FRAME_SIZE - ETHERNET_HEADER_SIZE);
-    span_copy(buffer_span.subspan(ETHERNET_HEADER_SIZE, payload_len), payload.subspan(0, payload_len));
-
-    // Send
-    ssize_t sent_len = 0;
-    do {
-        sent_len = ::sendto(
-            fd_, buffer.data(), payload_len + ETHERNET_HEADER_SIZE, 0, sockaddr_cast(socket_address), sizeof(socket_address));
-    } while ((sent_len < 0) && (errno == EINTR));
-
-    if (sent_len < 0) {
-        return failure(send_refusal(errno));
-    }
-
-    return success(static_cast<ssize_t>(sent_len - ETHERNET_HEADER_SIZE));
+    auto const socket_address = link_address(ethertype_, interface_index_, my_mac_);
+    return sent_status(send_frame(fd_, frame, socket_address), ETHERNET_HEADER_SIZE);
 }
 
 [[nodiscard]] auto RawnetContext::send_vlan(
     Eui48 const* dest_mac, std::span<uint8_t const> payload, uint16_t vlan_id, uint8_t pcp) noexcept -> StatusValue<ssize_t>
-{  // NOLINT(statusbar-block-statements) a frame built field by field, then sent: waits for a split
+{
     if (fd_ < 0) {
         return failure(NetError::not_connected);
     }
 
-    static constexpr uint16_t TPID_8021Q = 0x8100;
-    static constexpr size_t TAGGED_HEADER_SIZE = ETHERNET_HEADER_SIZE + 4;  // + TPID(2) + TCI(2)
-
     std::array<uint8_t, MAX_ETHERNET_FRAME_SIZE_VLAN> buffer{};
-    std::span<uint8_t> const buffer_span{buffer};
-
-    struct sockaddr_ll socket_address{};
-    socket_address.sll_family = PF_PACKET;
-    socket_address.sll_protocol = htons(ethertype_);
-    socket_address.sll_ifindex = interface_index_;
-    socket_address.sll_hatype = 1;  // ARPHRD_ETHER
-    socket_address.sll_pkttype = PACKET_OTHERHOST;
-    socket_address.sll_halen = ETH_ALEN;
-    span_copy(std::span{socket_address.sll_addr}.first(ETH_ALEN), make_const_span(my_mac_.value));
-
-    Eui48 const& dest = (dest_mac != nullptr) ? *dest_mac : default_dest_mac_;
-    span_copy(buffer_span.subspan(0, 6), dest.value);
-    span_copy(buffer_span.subspan(6, 6), my_mac_.value);
-
-    // 802.1Q tag: TPID 0x8100, then TCI = PCP(3) | DEI(1) | VID(12).
-    uint16_t const tci = static_cast<uint16_t>((static_cast<uint16_t>(pcp & 0x07) << 13) | (vlan_id & 0x0FFF));
-    buffer[12] = static_cast<uint8_t>(TPID_8021Q >> 8);
-    buffer[13] = static_cast<uint8_t>(TPID_8021Q & 0xFF);
-    buffer[14] = static_cast<uint8_t>(tci >> 8);
-    buffer[15] = static_cast<uint8_t>(tci & 0xFF);
-
-    // Inner ethertype follows the tag.
-    buffer[16] = static_cast<uint8_t>(ethertype_ >> 8);
-    buffer[17] = static_cast<uint8_t>(ethertype_ & 0xFF);
-
-    size_t const payload_len = std::min(payload.size(), MAX_ETHERNET_FRAME_SIZE_VLAN - TAGGED_HEADER_SIZE);
-    span_copy(buffer_span.subspan(TAGGED_HEADER_SIZE, payload_len), payload.subspan(0, payload_len));
-
-    ssize_t sent_len = 0;
-    do {
-        sent_len = ::sendto(
-            fd_, buffer.data(), payload_len + TAGGED_HEADER_SIZE, 0, sockaddr_cast(socket_address), sizeof(socket_address));
-    } while ((sent_len < 0) && (errno == EINTR));
-
-    if (sent_len < 0) {
-        return failure(send_refusal(errno));
-    }
+    std::span<uint8_t const> const frame = build_tagged_frame(buffer, dest_mac, payload, vlan_tag_control(vlan_id, pcp));
+    auto const sent = sent_status(send_frame(fd_, frame, link_address(ethertype_, interface_index_, my_mac_)), TAGGED_HEADER_SIZE);
 
     // Egress tap: hand the exact on-wire frame (full L2, VLAN tag included) to an
     // observer. The only way to see a PACKET_QDISC_BYPASS stream's own egress.
-    if (tx_tap_) {
-        tx_tap_(std::span<uint8_t const>{buffer.data(), payload_len + TAGGED_HEADER_SIZE});
+    if (sent && tx_tap_) {
+        tx_tap_(frame);
     }
 
-    return success(static_cast<ssize_t>(sent_len - static_cast<ssize_t>(TAGGED_HEADER_SIZE)));
+    return sent;
 }
 
 [[nodiscard]] auto RawnetContext::recv(Eui48* src_mac, Eui48* dest_mac, std::span<uint8_t> payload_buf) noexcept
     -> StatusValue<ssize_t>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     if (fd_ < 0) {
         return failure(NetError::not_connected);
     }
 
     std::array<uint8_t, MAX_ETHERNET_FRAME_SIZE> buffer{};
-    ssize_t buf_len = 0;
-
-    do {
-        buf_len = ::recv(fd_, buffer.data(), buffer.size(), 0);
-    } while ((buf_len < 0) && (errno == EINTR));
-
-    if (buf_len < 0) {
-        if (would_block()) {
-            return failure(NetError::would_block);
-        }
-        return failure(NetError::receive_failed);
-    }
-
-    if (buf_len < static_cast<ssize_t>(ETHERNET_HEADER_SIZE)) {
-        return failure(NetError::receive_failed);
-    }
-
-    // Extract MACs
-    std::span<uint8_t const> const buf_span{buffer};
-    if (dest_mac != nullptr) {
-        span_copy(dest_mac->value, buf_span.subspan(0, 6));
-    }
-    if (src_mac != nullptr) {
-        span_copy(src_mac->value, buf_span.subspan(6, 6));
-    }
-
-    // L2 header length: 14, or 18 if the frame carries a single 802.1Q VLAN tag
-    // (0x8100 at offset 12). The ETH_P_ALL socket can deliver tagged frames when
-    // RX VLAN offload is off; strip the tag so the returned payload always starts
-    // at the upper-layer header. (Untagged frames are unaffected.)
-    size_t l2_header_len = ETHERNET_HEADER_SIZE;
-    if (buf_len >= 18) {
-        uint16_t const outer_ethertype = (static_cast<uint16_t>(buffer[12]) << 8) | buffer[13];
-        if (outer_ethertype == 0x8100U) {
-            l2_header_len = 18;
-        }
-    }
-
-    // Copy payload
-    ssize_t payload_len = static_cast<ssize_t>(buf_len - static_cast<ssize_t>(l2_header_len));
-    if (static_cast<size_t>(payload_len) > payload_buf.size()) {
-        payload_len = static_cast<ssize_t>(payload_buf.size());
-    }
-    span_copy(
-        payload_buf.subspan(0, static_cast<size_t>(payload_len)),
-        buf_span.subspan(l2_header_len, static_cast<size_t>(payload_len)));
-
-    return success(payload_len);
+    ssize_t const received = receive_frame(fd_, buffer);
+    return delivered_payload(buffer, received, src_mac, dest_mac, payload_buf);
 }
 
 [[nodiscard]] auto RawnetContext::bind_to_interface() const noexcept -> Status

@@ -174,8 +174,39 @@ void BpfPortContext::close() noexcept
     launch_times_.clear();
 }
 
+namespace {
+
+/// The link-layer address a frame is sent to: the interface, and the
+/// destination MAC the frame itself carries in its first six bytes.
+[[nodiscard]] auto destination_of(std::span<uint8_t const> const frame, unsigned int const if_index) noexcept -> sockaddr_ll
+{
+    struct sockaddr_ll socket_address{};
+    socket_address.sll_family = AF_PACKET;
+    socket_address.sll_ifindex = static_cast<int>(if_index);
+    socket_address.sll_halen = 6;
+    // Copy destination MAC from frame header (first 6 bytes)
+    for (size_t i = 0; i < 6; ++i) {
+        socket_address.sll_addr[i] = frame[i];
+    }
+    return socket_address;
+}
+
+}  // namespace
+
+[[nodiscard]] auto BpfPortContext::send_buffer(uint64_t const handle, size_t const len) const noexcept -> ssize_t
+{
+    auto const& buf = pool_[static_cast<size_t>(handle)];
+    size_t const actual_len = (len > ETHERNET_PORT_MIN_FRAME_BUFFER) ? ETHERNET_PORT_MIN_FRAME_BUFFER : len;
+    auto const socket_address = destination_of(buf, if_index_);
+    ssize_t sent = 0;
+    do {
+        sent = ::sendto(fd_, buf.data(), actual_len, 0, sockaddr_cast(socket_address), sizeof(socket_address));
+    } while ((sent < 0) && (errno == EINTR));
+    return sent;
+}
+
 [[nodiscard]] auto BpfPortContext::tx_commit(uint64_t handle, size_t len) -> Status
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     if (handle >= pool_.size()) {
         return failure(NetError::invalid_handle);
     }
@@ -184,23 +215,8 @@ void BpfPortContext::close() noexcept
         return failure(NetError::not_connected);
     }
 
-    auto const& buf = pool_[static_cast<size_t>(handle)];
-    size_t const actual_len = (len > ETHERNET_PORT_MIN_FRAME_BUFFER) ? ETHERNET_PORT_MIN_FRAME_BUFFER : len;
-
     // Send immediately via AF_PACKET raw socket
-    struct sockaddr_ll socket_address{};
-    socket_address.sll_family = AF_PACKET;
-    socket_address.sll_ifindex = static_cast<int>(if_index_);
-    socket_address.sll_halen = 6;
-    // Copy destination MAC from frame header (first 6 bytes)
-    for (int i = 0; i < 6; ++i) {
-        socket_address.sll_addr[i] = buf[i];
-    }
-
-    ssize_t sent = 0;
-    do {
-        sent = ::sendto(fd_, buf.data(), actual_len, 0, sockaddr_cast(socket_address), sizeof(socket_address));
-    } while ((sent < 0) && (errno == EINTR));
+    ssize_t const sent = send_buffer(handle, len);
 
     free_list_.push_back(handle);
 

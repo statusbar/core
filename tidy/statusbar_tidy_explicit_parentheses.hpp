@@ -20,7 +20,8 @@
 ///  - a binary operation of any kind: `a + b < c` becomes `(a + b) < c`,
 ///    `a < b && c` becomes `(a < b) && c`, `a || b && c` becomes
 ///    `a || (b && c)`;
-///  - a negation: `!a && b` becomes `(!a) && b`.
+///  - a negation: `!a && b` becomes `(!a) && b`. Negations (default true)
+///    set to false leaves a negation bare, like the other unary operations.
 ///
 /// It needs none when it is
 ///
@@ -179,14 +180,16 @@ inline auto is_read(clang::Expr const& expr, clang::SourceManager const& sm) -> 
     return op.has_value() && reads_operands_of(*op) && operator_is_written_in_place(expr, sm);
 }
 
-/// Whether @p operand, as written, has to be in parentheses under @p outer.
-/// @p is_left says which side of @p outer it is on: a chain of one logical
-/// operator has its earlier links on the left.
-inline auto needs_parentheses(clang::BinaryOperatorKind const outer, clang::Expr const& operand, bool const is_left) -> bool
+/// Whether @p operand, as written, is a binary operation that has to be in
+/// parentheses under @p outer. @p is_left says which side of @p outer it is
+/// on: a chain of one logical operator has its earlier links on the left,
+/// and those stay as they are.
+inline auto is_operation_to_parenthesize(clang::BinaryOperatorKind const outer, clang::Expr const& operand, bool const is_left)
+    -> bool
 {
     std::optional<clang::BinaryOperatorKind> const inner = binary_operator_of(operand);
     bool const chained = is_left && clang::BinaryOperator::isLogicalOp(outer) && (inner == outer);
-    return (inner.has_value() && (!chained)) || is_negation(operand);
+    return inner.has_value() && (!chained);
 }
 
 }  // namespace explicit_parentheses
@@ -196,7 +199,10 @@ class ExplicitParenthesesCheck : public clang::tidy::ClangTidyCheck
   public:
     ExplicitParenthesesCheck(llvm::StringRef name, clang::tidy::ClangTidyContext* context)
         : ClangTidyCheck(name, context)
+        , negations_{Options.get("Negations", true)}
     {}
+
+    void storeOptions(clang::tidy::ClangTidyOptions::OptionMap& opts) override { Options.store(opts, "Negations", negations_); }
 
     void registerMatchers(clang::ast_matchers::MatchFinder* finder) override
     {
@@ -235,6 +241,18 @@ class ExplicitParenthesesCheck : public clang::tidy::ClangTidyCheck
             << clang::BinaryOperator::getOpcodeStr(outer) << clang::FixItHint::CreateInsertion(range.getBegin(), "(")
             << clang::FixItHint::CreateInsertion(range.getEnd(), ")");
     }
+
+    /// Whether @p operand, as written, has to be in parentheses under
+    /// @p outer: an operation that is no earlier link of a chain, or a
+    /// negation where Negations asks for those.
+    [[nodiscard]] auto needs_parentheses(
+        clang::BinaryOperatorKind const outer, clang::Expr const& operand, bool const is_left) const -> bool
+    {
+        using namespace explicit_parentheses;
+        return is_operation_to_parenthesize(outer, operand, is_left) || (negations_ && is_negation(operand));
+    }
+
+    bool negations_;
 };
 
 }  // namespace statusbar::tidy

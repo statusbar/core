@@ -514,6 +514,13 @@ for `||`: `a && b && c` is a chain of one operator. Built-in and
 overloaded operators count alike. A template is read once, as written.
 An operator in a macro's body is left alone; an operation written whole
 as a macro's argument is read. Test files are read like any other.
+`Negations: false` in a repository's `.clang-tidy` leaves a negation
+bare, like the other unary operations.
+
+A house check is on in a repository only where that repository asks for
+it: loading the plugin switches nothing on. The aggregate `clang-tidy`
+target runs the checks the repository's `.clang-tidy` names, and the
+gate runs the checks it names itself.
 
 No gate runs it yet. To see what it finds in a build, and to have the
 fixes written, run clang-tidy with the plugin and that one check over the

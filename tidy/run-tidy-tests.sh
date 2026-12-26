@@ -308,9 +308,10 @@ expect_cast_gate "a rule that lists and does not fire fails the gate" 1 "does no
 PARENS_FIXTURE="$DIR/tests/explicit_parentheses_fixture.cc"
 PARENS_FIXED="$DIR/tests/explicit_parentheses_fixed.cc"
 
-# The line:column pairs the check fires on in @p 1, in order.
+# The line:column pairs the check fires on in @p 1, in order; @p 2 is a
+# --config, or empty.
 parens_findings() {
-    "$CLANG_TIDY" -load="$PLUGIN" --checks='-*,statusbar-explicit-parentheses' \
+    "$CLANG_TIDY" -load="$PLUGIN" --checks='-*,statusbar-explicit-parentheses' ${2:+--config="$2"} \
         --quiet "$1" -- -std=c++23 2>/dev/null |
         grep "statusbar-explicit-parentheses" |
         sed 's|^[^:]*:\([0-9]*\):\([0-9]*\):.*|\1:\2|' |
@@ -332,6 +333,12 @@ expect "every operand that needs parentheses is reported, and no other" \
     "38:14 39:14 40:9 40:18 41:9 42:14 43:14 44:9 45:9 46:13 47:9 48:9 49:9 50:9 50:18 51:9 52:9 52:9 52:18 53:17 54:9 55:9 56:9 88:12 88:21" \
     "$(parens_findings "$PARENS_FIXTURE")"
 expect "the fixed file is reported nowhere" "" "$(parens_findings "$PARENS_FIXED")"
+
+# Negations is on unless a repository says otherwise: set to false, the four
+# negations (41:9, 42:14, 51:9 and 52:18) leave the list and nothing else does.
+expect "Negations: false leaves a negation bare" \
+    "38:14 39:14 40:9 40:18 43:14 44:9 45:9 46:13 47:9 48:9 49:9 50:9 50:18 52:9 52:9 53:17 54:9 55:9 56:9 88:12 88:21" \
+    "$(parens_findings "$PARENS_FIXTURE" '{CheckOptions: {statusbar-explicit-parentheses.Negations: false}}')"
 
 # The fixes, applied to a copy: what comes out is the fixed file but for its
 # opening comment and the tense of one more, and it still compiles (clang-tidy

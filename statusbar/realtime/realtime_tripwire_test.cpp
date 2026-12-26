@@ -3,9 +3,15 @@
 
 #include "statusbar/realtime/realtime.hpp"
 #include "statusbar/test/test.hpp"
+#include "statusbar/test/test_temp_dir.hpp"
 
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <iterator>
+#include <string>
 #include <thread>
 
 using namespace statusbar::realtime;
@@ -298,6 +304,214 @@ TEST(trace_config, defaults)
     EXPECT_EQ(config.cpu, 3);
     EXPECT_EQ(config.tripwire_threshold_ns, 50000);  // 50us
     EXPECT_TRUE(config.enable_tracing);
+}
+
+//
+// Tests: TraceController - against a directory of plain files standing in
+// for tracefs
+//
+
+namespace {
+
+/// A scratch directory holding a stand-in tracefs and an output directory.
+struct TraceScratch
+{
+    statusbar::test::TempDir dir{"tripwire-test"};
+    std::filesystem::path root{dir.path() / "tracing"};
+    std::filesystem::path out{dir.path() / "out"};
+
+    /// Makes both directories, and an empty file for each named leaf.
+    explicit TraceScratch(std::initializer_list<char const*> leaves)
+    {
+        std::filesystem::create_directories(root);
+        std::filesystem::create_directories(out);
+        for (char const* leaf : leaves) {
+            std::ofstream{root / leaf};
+        }
+    }
+
+    [[nodiscard]] auto config() const -> TraceConfig
+    {
+        TraceConfig config;
+        config.tr_root = root.string();
+        config.out_dir = out.string();
+        config.cpu = 3;
+        config.buffer_kb = 64;
+        config.tripwire_duration_threshold_ns = 250000;
+        return config;
+    }
+};
+
+/// Every tracefs file the controller writes.
+constexpr std::initializer_list<char const*> all_leaves = {
+    "tracing_on",
+    "trace",
+    "snapshot",
+    "snapshot_clear",
+    "current_tracer",
+    "tracing_cpumask",
+    "buffer_size_kb",
+    "trace_options",
+    "tracing_max_latency",
+    "trace_marker",
+};
+
+[[nodiscard]] auto contents(std::filesystem::path const& file) -> std::string
+{
+    std::ifstream in{file, std::ios::binary};
+    return {std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+}
+
+void put_contents(std::filesystem::path const& file, std::string const& text)
+{
+    std::ofstream{file, std::ios::binary} << text;
+}
+
+}  // namespace
+
+TEST(trace_controller, start_writes_the_tracer_setup_and_turns_tracing_on)
+{
+    TraceScratch const scratch(all_leaves);
+    TraceController controller{scratch.config()};
+
+    EXPECT_TRUE(controller.start());
+    EXPECT_TRUE(controller.is_started());
+    EXPECT_TRUE(controller.is_tracing_enabled());
+    EXPECT_EQ(contents(scratch.root / "tracing_on"), "1\n");
+    EXPECT_EQ(contents(scratch.root / "tracing_cpumask"), "8\n");
+    EXPECT_EQ(contents(scratch.root / "buffer_size_kb"), "64\n");
+    EXPECT_EQ(contents(scratch.root / "current_tracer"), "wakeup_rt\n");
+    EXPECT_EQ(contents(scratch.root / "trace_options"), "latency-format\n");
+    EXPECT_EQ(contents(scratch.root / "trace"), "\n");
+    EXPECT_EQ(contents(scratch.root / "tracing_max_latency"), "0\n");
+    EXPECT_EQ(contents(scratch.root / "snapshot_clear"), "1\n");
+    EXPECT_EQ(contents(scratch.root / "snapshot"), "");
+    EXPECT_EQ(contents(scratch.root / "trace_marker"), "");
+
+    std::string const expected_log = "TraceController setup:\n"
+                                     "  active_tracer: wakeup_rt (always use wake tracer for low overhead)\n"
+                                     "  duration_threshold_ns: 250000\n"
+                                     "  cpu: 3 (mask: 0x8)\n"
+                                     "  buffer_kb: 64\n"
+                                     "  tracefs: " +
+        scratch.root.string() +
+        "\n"
+        "  snapshot_supported: yes\n"
+        "  configuration: SUCCESS\n"
+        "\n"
+        "Current tracer: wakeup_rt\n";
+    EXPECT_EQ(contents(scratch.out / "rt_trace_setup.log"), expected_log);
+}
+
+TEST(trace_controller, start_clamps_a_cpu_it_cannot_put_in_the_mask)
+{
+    TraceScratch const scratch(all_leaves);
+    auto config = scratch.config();
+    config.cpu = 32;
+    TraceController controller{config};
+
+    EXPECT_TRUE(controller.start());
+    EXPECT_EQ(contents(scratch.root / "tracing_cpumask"), "1\n");
+}
+
+TEST(trace_controller, start_fails_without_a_tracefs_and_says_so_in_its_log)
+{
+    TraceScratch const scratch{};
+    TraceController controller{scratch.config()};
+
+    EXPECT_FALSE(controller.start());
+    EXPECT_FALSE(controller.is_started());
+    EXPECT_TRUE(controller.is_tracing_enabled());
+
+    std::string const expected_log = "TraceController setup:\n"
+                                     "  active_tracer: wakeup_rt (always use wake tracer for low overhead)\n"
+                                     "  duration_threshold_ns: 250000\n"
+                                     "  cpu: 3 (mask: 0x8)\n"
+                                     "  buffer_kb: 64\n"
+                                     "  tracefs: " +
+        scratch.root.string() +
+        "\n"
+        "  snapshot_supported: no\n"
+        "  configuration: FAILED\n"
+        "\n"
+        "ERROR: Cannot read current_tracer (permission denied?)\n";
+    EXPECT_EQ(contents(scratch.out / "rt_trace_setup.log"), expected_log);
+}
+
+TEST(trace_controller, start_with_tracing_disabled_turns_an_old_tracer_off)
+{
+    TraceScratch const scratch(all_leaves);
+    put_contents(scratch.root / "tracing_on", "1\n");
+    put_contents(scratch.root / "current_tracer", "wakeup_rt\n");
+    auto config = scratch.config();
+    config.enable_tracing = false;
+    TraceController controller{config};
+
+    EXPECT_TRUE(controller.start());
+    EXPECT_TRUE(controller.is_started());
+    EXPECT_FALSE(controller.is_tracing_enabled());
+    EXPECT_EQ(contents(scratch.root / "tracing_on"), "0\n");
+    // Written over the start of the old text, as a write to tracefs is.
+    EXPECT_EQ(contents(scratch.root / "current_tracer"), "nop\nup_rt\n");
+    EXPECT_EQ(contents(scratch.root / "tracing_cpumask"), "");
+    EXPECT_FALSE(std::filesystem::exists(scratch.out / "rt_trace_setup.log"));
+
+    auto const result = controller.capture("late");
+    EXPECT_TRUE(result.tracing_disabled);
+    EXPECT_FALSE(result.success);
+    EXPECT_EQ(contents(scratch.out / "rt_late.log"), "late (tracing disabled - no trace captured)\n");
+    EXPECT_EQ(contents(scratch.root / "trace_marker"), "");
+}
+
+TEST(trace_controller, capture_saves_the_snapshot_when_there_is_one)
+{
+    TraceScratch const scratch(all_leaves);
+    TraceController controller{scratch.config()};
+    EXPECT_TRUE(controller.start());
+
+    auto const result = controller.capture("rt_late tick=7");
+    std::string const saved = (scratch.out / "rt_snapshot.txt").string();
+    EXPECT_TRUE(result.success);
+    EXPECT_FALSE(result.tracing_disabled);
+    EXPECT_EQ(result.output_file, saved);
+    EXPECT_EQ(contents(scratch.root / "trace_marker"), "rt_late tick=7\n");
+    EXPECT_EQ(contents(scratch.root / "tracing_on"), "0\n");
+    EXPECT_EQ(contents(scratch.root / "snapshot"), "1\n");
+    EXPECT_EQ(contents(saved), "1\n");
+    EXPECT_FALSE(std::filesystem::exists(scratch.out / "rt_trace.txt"));
+    EXPECT_EQ(contents(scratch.out / "rt_late.log"), "rt_late tick=7\n  -> Trace captured successfully: " + saved + "\n");
+}
+
+TEST(trace_controller, capture_falls_back_to_the_trace_buffer)
+{
+    TraceScratch const scratch{
+        "tracing_on", "trace", "current_tracer", "tracing_cpumask", "buffer_size_kb", "trace_options", "trace_marker"};
+    TraceController controller{scratch.config()};
+    EXPECT_TRUE(controller.start());
+    put_contents(scratch.root / "trace", "a trace\n");
+
+    auto const result = controller.capture("rt_late tick=8");
+    std::string const saved = (scratch.out / "rt_trace.txt").string();
+    EXPECT_TRUE(result.success);
+    EXPECT_EQ(result.output_file, saved);
+    EXPECT_EQ(contents(saved), "a trace\n");
+    EXPECT_FALSE(std::filesystem::exists(scratch.out / "rt_snapshot.txt"));
+    EXPECT_EQ(contents(scratch.out / "rt_late.log"), "rt_late tick=8\n  -> Trace captured successfully: " + saved + "\n");
+}
+
+TEST(trace_controller, capture_reports_a_trace_it_could_not_save)
+{
+    TraceScratch const scratch{};
+    TraceController controller{scratch.config()};
+    EXPECT_FALSE(controller.start());
+
+    auto const result = controller.capture("rt_late tick=9");
+    EXPECT_FALSE(result.success);
+    EXPECT_FALSE(result.tracing_disabled);
+    EXPECT_EQ(result.output_file, "");
+    EXPECT_EQ(
+        contents(scratch.out / "rt_late.log"),
+        "rt_late tick=9\n  -> WARNING: Failed to capture trace (check permissions and tracer status)\n");
 }
 
 //

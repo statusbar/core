@@ -177,40 +177,51 @@ consteval std::size_t field_bound(Spec sp, ArgInfo a)
          "literal, fixed_str, or char; not float/bool/pointer/string_view)");
 }
 
-/// consteval: validate Fmt against Args and return the exact worst-case length.
-template <literal Fmt, typename... Args>
-consteval std::size_t worst_case()
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    std::string_view const f = Fmt.view();
-    constexpr std::size_t NA = sizeof...(Args);
-    std::array<ArgInfo, NA == 0 ? 1 : NA> info{};
-    {
-        std::size_t k = 0;
-        ((info[k++] = arg_info<Args>()), ...);
-    }
+/// consteval: the ArgInfo of each of Args, in order. The array has one unused
+/// entry when there are no arguments, so that it is never empty.
+template <typename... Args>
+consteval auto arg_infos() noexcept -> std::array<ArgInfo, (sizeof...(Args) == 0) ? 1 : sizeof...(Args)>
+{
+    std::array<ArgInfo, (sizeof...(Args) == 0) ? 1 : sizeof...(Args)> info{};
+    std::size_t k = 0;
+    ((info[k++] = arg_info<Args>()), ...);
+    return info;
+}
 
+/// consteval: parse the "{...}" field whose '{' is at `i`, filling `sp`, and
+/// return the index just past its '}'. A field with no '}' fails the build.
+consteval std::size_t closed_field(std::string_view const f, std::size_t const i, Spec& sp)
+{
+    std::size_t const j = parse_field(f, i, sp);
+    if ((j == 0) || (f[j - 1] != '}')) {
+        fail("statusbar::fmt: missing '}' in field");
+    }
+    return j;
+}
+
+/// consteval: validate `f` against the first `arg_count` entries of `info`
+/// and return the exact worst-case length of the formatted text.
+template <std::size_t N>
+consteval std::size_t worst_case_of(std::string_view const f, std::array<ArgInfo, N> const& info, std::size_t const arg_count)
+{
     std::size_t total = 0;
     std::size_t ai = 0;
     std::size_t i = 0;
     while (i < f.size()) {
         char const c = f[i];
-        if (c == '{') {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+        if (c == '{') {
             if (((i + 1) < f.size()) && (f[i + 1] == '{')) {
                 total += 1;
                 i += 2;
                 continue;
             }
-            if (ai >= NA) {
+            if (ai >= arg_count) {
                 fail("statusbar::fmt: more '{}' fields than arguments");
             }
             Spec sp;
-            std::size_t const j = parse_field(f, i, sp);
-            if ((j == 0) || (f[j - 1] != '}')) {
-                fail("statusbar::fmt: missing '}' in field");
-            }
+            i = closed_field(f, i, sp);
             total += field_bound(sp, info[ai]);
             ++ai;
-            i = j;
         } else if (c == '}') {
             if (((i + 1) < f.size()) && (f[i + 1] == '}')) {
                 total += 1;
@@ -223,10 +234,17 @@ consteval std::size_t worst_case()
             ++i;
         }
     }
-    if (ai != NA) {
+    if (ai != arg_count) {
         fail("statusbar::fmt: more arguments than '{}' fields");
     }
     return total;
+}
+
+/// consteval: validate Fmt against Args and return the exact worst-case length.
+template <literal Fmt, typename... Args>
+consteval std::size_t worst_case()
+{
+    return worst_case_of(Fmt.view(), arg_infos<Args...>(), sizeof...(Args));
 }
 
 }  // namespace statusbar::fmt::detail

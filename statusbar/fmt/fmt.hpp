@@ -64,25 +64,36 @@ constexpr void emit_uint(Out& out, std::uint64_t mag, unsigned base, bool upper,
     }
 }
 
+/// True when `v` is below zero; always false for an unsigned type.
+template <fmt_integer T>
+constexpr bool is_negative(T v) noexcept
+{
+    if constexpr (std::is_signed_v<T>) {
+        return v < 0;
+    } else {
+        return false;
+    }
+}
+
+/// The magnitude of `v` as an unsigned 64-bit value. A negative value is
+/// negated in unsigned arithmetic, so the most negative value has one too.
+template <fmt_integer T>
+constexpr std::uint64_t magnitude(T v) noexcept
+{
+    if constexpr (std::is_signed_v<T>) {
+        std::uint64_t const wide = static_cast<std::uint64_t>(static_cast<std::int64_t>(v));
+        return (v < 0) ? (static_cast<std::uint64_t>(0) - wide) : wide;
+    } else {
+        return static_cast<std::uint64_t>(v);
+    }
+}
+
 template <typename Out>
 constexpr void format_arg(Out& out, fmt_integer auto v, Spec sp) noexcept
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    using T = decltype(v);
+{
     unsigned const base = ((sp.type == 'x') || (sp.type == 'X')) ? 16U : ((sp.type == 'b') || (sp.type == 'B')) ? 2U : 10U;
     bool const upper = (sp.type == 'X');
-    bool neg = false;
-    std::uint64_t mag = 0;
-    if constexpr (std::is_signed_v<T>) {
-        if (v < 0) {
-            neg = true;
-            mag = static_cast<std::uint64_t>(0) - static_cast<std::uint64_t>(static_cast<std::int64_t>(v));
-        } else {
-            mag = static_cast<std::uint64_t>(static_cast<std::int64_t>(v));
-        }
-    } else {
-        mag = static_cast<std::uint64_t>(v);
-    }
-    emit_uint(out, mag, base, upper, neg, sp.width, sp.zero);
+    emit_uint(out, magnitude(v), base, upper, is_negative(v), sp.width, sp.zero);
 }
 
 template <typename Out>
@@ -107,55 +118,66 @@ constexpr void format_arg(Out& out, fixed_str<M> const& s, Spec /*sp*/) noexcept
     }
 }
 
+/// Copy the literal text of `f` from `i` into `out`, a doubled brace as one
+/// brace, up to the '{' that opens the next field or to the end of `f`.
+/// Returns the index it stopped at.
+template <typename Out>
+constexpr std::size_t copy_literal(Out& out, std::string_view const f, std::size_t i)
+{
+    while (i < f.size()) {
+        char const c = f[i];
+        if (c == '{') {
+            if (((i + 1) < f.size()) && (f[i + 1] == '{')) {
+                out.push_back('{');
+                i += 2;
+                continue;
+            }
+            break;  // a real field
+        }
+        if ((c == '}') && ((i + 1) < f.size()) && (f[i + 1] == '}')) {
+            out.push_back('}');
+            i += 2;
+            continue;
+        }
+        out.push_back(c);
+        ++i;
+    }
+    return i;
+}
+
+/// Copy the literal text before the next field of `f`, then format `arg` as
+/// that field asks. `i` is where the last field ended. Returns the index
+/// just past this field.
+template <typename Out>
+constexpr std::size_t format_field(Out& out, std::string_view const f, std::size_t i, auto const& arg)
+{
+    i = copy_literal(out, f, i);
+    Spec sp;
+    i = parse_field(f, i, sp);
+    format_arg(out, arg, sp);
+    return i;
+}
+
+/// Format `args` into `out` per `f`: each field in turn with the literal
+/// text before it, then the literal text after the last field.
+template <typename Out, typename... Args>
+constexpr void format_into(Out& out, std::string_view const f, Args const&... args)
+{
+    std::size_t i = 0;
+    auto step = [&](auto const& arg) constexpr { i = format_field(out, f, i, arg); };
+    (step(args), ...);
+    copy_literal(out, f, i);
+}
+
 }  // namespace detail
 
 /// Format `args` per the compile-time format string `Fmt`. Returns an exactly
 /// sized fixed_str. Validation happens at compile time in worst_case<>().
 template <detail::literal Fmt, typename... Args>
 constexpr auto format(Args const&... args) -> fixed_str<detail::worst_case<Fmt, Args...>()>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     fixed_str<detail::worst_case<Fmt, Args...>()> out;
-    std::string_view const f = Fmt.view();
-    std::size_t i = 0;
-
-    auto step = [&](auto const& arg) constexpr {
-        while (i < f.size()) {
-            char const c = f[i];
-            if (c == '{') {
-                if (((i + 1) < f.size()) && (f[i + 1] == '{')) {
-                    out.push_back('{');
-                    i += 2;
-                    continue;
-                }
-                break;  // a real field
-            }
-            if ((c == '}') && ((i + 1) < f.size()) && (f[i + 1] == '}')) {
-                out.push_back('}');
-                i += 2;
-                continue;
-            }
-            out.push_back(c);
-            ++i;
-        }
-        detail::Spec sp;
-        i = detail::parse_field(f, i, sp);
-        detail::format_arg(out, arg, sp);
-    };
-    (step(args), ...);
-
-    while (i < f.size()) {  // trailing literal text
-        char const c = f[i];
-        if ((c == '{') && ((i + 1) < f.size()) && (f[i + 1] == '{')) {
-            out.push_back('{');
-            i += 2;
-        } else if ((c == '}') && ((i + 1) < f.size()) && (f[i + 1] == '}')) {
-            out.push_back('}');
-            i += 2;
-        } else {
-            out.push_back(c);
-            ++i;
-        }
-    }
+    detail::format_into(out, Fmt.view(), args...);
     return out;
 }
 

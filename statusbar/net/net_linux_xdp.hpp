@@ -1410,17 +1410,25 @@ class BpfAttachment
     /// @param old_prog_fd A descriptor for the attached program being replaced
     [[nodiscard]] auto replace(
         BpfObject&& obj, int const prog_fd, unsigned int const if_index, XdpAttachMode const mode, int const old_prog_fd) -> Status
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    {
         detach();
-        bpf_xdp_attach_opts opts{};
-        opts.sz = sizeof(opts);
-        opts.old_prog_fd = old_prog_fd;
+        auto const opts = replace_opts(old_prog_fd);
         int const ret = bpf_xdp_attach(static_cast<int>(if_index), prog_fd, attach_flags(mode) | XDP_FLAGS_REPLACE, &opts);
         if (ret != 0) {
             return failure((ret == -EBUSY) || (ret == -EEXIST) ? XdpError::foreign_program : XdpError::bpf_attach_failed);
         }
         hold(std::move(obj), if_index, mode);
         return success();
+    }
+
+    /// The attach options that name the program a replace takes the place of.
+    /// @param old_prog_fd A descriptor for the attached program being replaced
+    [[nodiscard]] static auto replace_opts(int const old_prog_fd) noexcept -> bpf_xdp_attach_opts
+    {
+        bpf_xdp_attach_opts opts{};
+        opts.sz = sizeof(opts);
+        opts.old_prog_fd = old_prog_fd;
+        return opts;
     }
 
     /// One attempt per mode in the plan, the first and then the fallback.

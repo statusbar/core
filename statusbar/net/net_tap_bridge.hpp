@@ -145,6 +145,12 @@ class TapBridge
   private:
     void swap(TapBridge& other) noexcept;
 
+    /// Take an opened TAP device on as this bridge's own.
+    /// @param fd The TUN/TAP descriptor
+    /// @param ifindex The interface index of the TAP device
+    /// @param drain_budget Max frames per drain_to_wire call
+    void adopt(int fd, unsigned int ifindex, size_t drain_budget) noexcept;
+
     int fd_{-1};
     unsigned int ifindex_{0};
     size_t drain_budget_{8};

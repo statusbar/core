@@ -120,20 +120,38 @@ auto phc_device_path(int const index) -> std::string
     return "/dev/ptp" + std::to_string(index);
 }
 
-auto PhcDevice::open(std::string_view const path) -> Status
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    close();
-    std::string const node{path};
-    FileDescriptor fd{::open(node.c_str(), O_RDWR | O_CLOEXEC)};
-    bool writable = fd.valid();
-    if ((!fd.valid()) && ((errno == EACCES) || (errno == EPERM) || (errno == EROFS))) {
-        fd = FileDescriptor{::open(node.c_str(), O_RDONLY | O_CLOEXEC)};
+namespace {
+
+/// A device node as open_node() left it.
+struct OpenedNode
+{
+    FileDescriptor fd;     ///< Not valid when neither open worked; errno says why
+    bool writable{false};  ///< True when the node opened for reading and writing
+};
+
+/// Open a device node for reading and writing, or for reading alone when
+/// the node refuses writing (EACCES, EPERM or EROFS).
+[[nodiscard]] auto open_node(std::string const& node) -> OpenedNode
+{
+    OpenedNode opened{.fd = FileDescriptor{::open(node.c_str(), O_RDWR | O_CLOEXEC)}};
+    opened.writable = opened.fd.valid();
+    if ((!opened.fd.valid()) && ((errno == EACCES) || (errno == EPERM) || (errno == EROFS))) {
+        opened.fd = FileDescriptor{::open(node.c_str(), O_RDONLY | O_CLOEXEC)};
     }
-    if (!fd.valid()) {
+    return opened;
+}
+
+}  // namespace
+
+auto PhcDevice::open(std::string_view const path) -> Status
+{
+    close();
+    auto opened = open_node(std::string{path});
+    if (!opened.fd.valid()) {
         return failure(std::error_code{errno, std::generic_category()});
     }
-    fd_ = std::move(fd);
-    writable_ = writable;
+    fd_ = std::move(opened.fd);
+    writable_ = opened.writable;
     return success();
 }
 

@@ -286,6 +286,10 @@ class MmapContext
     /// index moves on.
     [[nodiscard]] auto take_tx_slot(tpacket2_hdr* hdr) -> EthernetTxSlot;
 
+    /// Give the TX slot at `index` back to the ring, unsent, and make it the
+    /// next one handed out.
+    void give_back_tx_slot(size_t index) noexcept;
+
     /// Get pointer to TX tpacket2_hdr at given index.
     /// Alignment: tx_ring_ is page-aligned (from mmap) and tp_frame_size is
     /// TPACKET_ALIGN'd by the kernel, so the resulting pointer satisfies

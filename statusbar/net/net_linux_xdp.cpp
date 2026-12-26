@@ -193,12 +193,24 @@ class OwnedFd
     int fd_{-1};
 };
 
+/// Make one directory of a pin path, for its owner alone. One that is
+/// already there is no failure.
+/// @param path The directory to make
+[[nodiscard]] auto make_pin_dir(std::string const& path) -> Status
+{
+    constexpr mode_t PinDirMode = 0700;
+    if ((::mkdir(path.c_str(), PinDirMode) != 0) && (errno != EEXIST)) {
+        return failure(std::error_code{errno, std::generic_category()});
+    }
+    return success();
+}
+
 /// Create the pin directory, and every directory between it and the bpffs
 /// mount. XdpProgram::pinnable() has already settled that the path is one a
 /// pin can live at, so what is left here is permissions and ENOSPC.
 /// @param pin_path The pin directory, which must be under BPFFS_ROOT
 [[nodiscard]] auto prepare_pin_dir(std::string_view const pin_path) -> Status
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     // Re-asked rather than assumed: this function creates directories, and it
     // must not be possible to reach it with a path open() did not vet.
     if (auto status = XdpProgram::pinnable(pin_path); !status) {
@@ -209,19 +221,13 @@ class OwnedFd
     // Each component below the mount, so BPFFS_ROOT/statusbar/<interface>
     // comes into being in one call rather than needing the caller to have
     // made the namespace directory first.
-    constexpr mode_t PinDirMode = 0700;
     for (size_t slash = pin_path.find('/', root.size() + 1); slash != std::string_view::npos;
          slash = pin_path.find('/', slash + 1)) {
-        std::string const parent{pin_path.substr(0, slash)};
-        if ((::mkdir(parent.c_str(), PinDirMode) != 0) && (errno != EEXIST)) {
-            return failure(std::error_code{errno, std::generic_category()});
+        if (auto status = make_pin_dir(std::string{pin_path.substr(0, slash)}); !status) {
+            return status;
         }
     }
-    std::string const leaf{pin_path};
-    if ((::mkdir(leaf.c_str(), PinDirMode) != 0) && (errno != EEXIST)) {
-        return failure(std::error_code{errno, std::generic_category()});
-    }
-    return success();
+    return make_pin_dir(std::string{pin_path});
 }
 
 /// The shape of the identity map: one XdpPinIdentity at key 0.
@@ -553,32 +559,37 @@ auto detach_ours(unsigned int const if_index, uint32_t const pinned_id, Keep con
     }
 }
 
-}  // namespace
-#endif  // __linux__ && HAVE_XDP
-
-auto XdpProgram::detach([[maybe_unused]] unsigned int const if_index, [[maybe_unused]] std::string_view const pin_path) -> Status
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-#if defined(__linux__) && defined(HAVE_XDP)
-    // This call unlinks files and removes a directory, so the path has to be
-    // one a pin could be at before any of that happens. Without the check a
-    // caller that built a path by hand could have us deleting somewhere else
-    // entirely. An empty path asks for no unlinking at all and is fine.
-    if (!pin_path.empty()) {
-        if (auto status = pinnable(pin_path); !status) {
-            return status;
-        }
-        // Somebody else's pins are not ours to unlink, whatever is on the
-        // interface. Nobody's - absent, or unreadable to the point of saying
-        // nothing - are ours to clear.
-        auto const owner = XdpProgram::owner(pin_path);
-        if (!owner) {
-            return failure(owner.error());
-        }
-        if (*owner == XdpPinOwner::foreign) {
-            return failure(XdpError::foreign_program);
-        }
+/// Whether the pins at a path are ours to unlink. A detach unlinks files and
+/// removes a directory, so the path has to be one a pin could be at before
+/// any of that happens. Without the check a caller that built a path by hand
+/// could have us deleting somewhere else entirely. An empty path asks for no
+/// unlinking at all and is fine.
+[[nodiscard]] auto pins_are_ours_to_clear(std::string_view const pin_path) -> Status
+{
+    if (pin_path.empty()) {
+        return success();
     }
+    if (auto status = XdpProgram::pinnable(pin_path); !status) {
+        return status;
+    }
+    // Somebody else's pins are not ours to unlink, whatever is on the
+    // interface. Nobody's - absent, or unreadable to the point of saying
+    // nothing - are ours to clear.
+    auto const owner = XdpProgram::owner(pin_path);
+    if (!owner) {
+        return failure(owner.error());
+    }
+    if (*owner == XdpPinOwner::foreign) {
+        return failure(XdpError::foreign_program);
+    }
+    return success();
+}
 
+/// Remove the pins and take our program off the interface, going on past a
+/// step that fails.
+/// @return The first failure, or success when every step worked
+[[nodiscard]] auto unpin_and_detach(unsigned int const if_index, std::string_view const pin_path) -> Status
+{
     Status result = success();
     auto const keep_first_error = [&result](Status status) noexcept {
         if ((!status) && result) {
@@ -591,6 +602,18 @@ auto XdpProgram::detach([[maybe_unused]] unsigned int const if_index, [[maybe_un
     unpin(pin_path, keep_first_error);
     detach_ours(if_index, pinned_id, keep_first_error);
     return result;
+}
+
+}  // namespace
+#endif  // __linux__ && HAVE_XDP
+
+auto XdpProgram::detach([[maybe_unused]] unsigned int const if_index, [[maybe_unused]] std::string_view const pin_path) -> Status
+{
+#if defined(__linux__) && defined(HAVE_XDP)
+    if (auto status = pins_are_ours_to_clear(pin_path); !status) {
+        return status;
+    }
+    return unpin_and_detach(if_index, pin_path);
 #else
     return failure(XdpError::not_supported_on_platform);
 #endif
@@ -1064,15 +1087,12 @@ struct SwapTarget
     return (plan.first == mode) || (plan.fallback == mode);
 }
 
-/// The attached program to swap for the new one, or nullopt when there is
-/// none to swap: nothing attached, a program ours by name but pinned nowhere
-/// (an orphan, with no descriptor to name it by), one the pin does not hold,
-/// or one attached in a mode the plan would not. Those go the long way,
-/// detached and then attached. Asked after attachment_replaceable() has
-/// said what is there is ours.
-[[nodiscard]] auto swap_target(unsigned int const if_index, std::string_view const pin_path, detail::AttachPlan const& plan)
-    -> std::optional<SwapTarget>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+/// The mode of the program attached to the interface when it is one a swap
+/// can name: attached, held by the pin, and in a mode the plan would attach
+/// in. Nullopt otherwise.
+[[nodiscard]] auto swappable_mode(unsigned int const if_index, std::string_view const pin_path, detail::AttachPlan const& plan)
+    -> std::optional<XdpAttachMode>
+{
     auto const attached = XdpProgram::query(if_index);
     if ((!attached) || (!attached->has_value()) || ((*attached)->program_id == 0)) {
         return std::nullopt;
@@ -1081,11 +1101,27 @@ struct SwapTarget
     if ((pinned == 0) || (pinned != (*attached)->program_id) || (!plan_allows(plan, (*attached)->mode))) {
         return std::nullopt;
     }
+    return (*attached)->mode;
+}
+
+/// The attached program to swap for the new one, or nullopt when there is
+/// none to swap: nothing attached, a program ours by name but pinned nowhere
+/// (an orphan, with no descriptor to name it by), one the pin does not hold,
+/// or one attached in a mode the plan would not. Those go the long way,
+/// detached and then attached. Asked after attachment_replaceable() has
+/// said what is there is ours.
+[[nodiscard]] auto swap_target(unsigned int const if_index, std::string_view const pin_path, detail::AttachPlan const& plan)
+    -> std::optional<SwapTarget>
+{
+    auto const mode = swappable_mode(if_index, pin_path, plan);
+    if (!mode) {
+        return std::nullopt;
+    }
     OwnedFd prog{bpf_obj_get(XdpProgram::pin_entry(pin_path, XdpProgram::PIN_PROG).c_str())};
     if (!prog.valid()) {
         return std::nullopt;
     }
-    return SwapTarget{.old_prog = std::move(prog), .mode = (*attached)->mode};
+    return SwapTarget{.old_prog = std::move(prog), .mode = *mode};
 }
 
 /// The pins alone, the program left attached for the swap to replace.

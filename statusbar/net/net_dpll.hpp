@@ -596,6 +596,10 @@ class DpllWatch : public Pollable
     /// One recv(): true when there may be more to read, false when drained
     /// or failed.
     [[nodiscard]] auto read_one(int64_t now_ns) -> bool;
+    /// What a recv() that failed means for the reading: true when there may
+    /// be more to read (interrupted, or an overrun, which is reported as a
+    /// loss), false when drained or failed for good.
+    [[nodiscard]] auto read_on_after(int error, int64_t now_ns) -> bool;
     void lose(Loss loss, std::error_code error, int64_t now_ns);
 
     OnEvent on_event_;

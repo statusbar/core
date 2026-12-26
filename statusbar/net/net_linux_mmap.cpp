@@ -346,7 +346,7 @@ auto MmapContext::tx_commit(uint64_t handle, size_t frame_length) -> Status
 }
 
 auto MmapContext::tx_cancel(uint64_t handle) -> Status
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     if (!valid()) {
         return failure(MmapError::not_open);
     }
@@ -359,6 +359,12 @@ auto MmapContext::tx_cancel(uint64_t handle) -> Status
         return failure(MmapError::invalid_index);
     }
 
+    give_back_tx_slot(index);
+    return success();
+}
+
+void MmapContext::give_back_tx_slot(size_t const index) noexcept
+{
     auto* hdr = tx_header_at(index);
 
     // Return slot to available state, and make it the next one handed out.
@@ -369,22 +375,34 @@ auto MmapContext::tx_cancel(uint64_t handle) -> Status
     store_status(hdr, TP_STATUS_AVAILABLE);
     tx_index_ = index;
     tx_slot_in_use_ = UINT64_MAX;
-
-    return success();
 }
 
+namespace {
+
+/// The link-layer address of an interface, as the sendto() that starts the
+/// kernel on the frames waiting in the TX ring takes it.
+/// @param ethertype The protocol the socket is bound to, or 0 for all
+/// @param if_index The interface index
+[[nodiscard]] auto transmit_kick_address(uint16_t const ethertype, unsigned int const if_index) noexcept -> sockaddr_ll
+{
+    struct sockaddr_ll addr{};
+    addr.sll_family = AF_PACKET;
+    addr.sll_protocol = htons(ethertype != 0 ? ethertype : ETH_P_ALL);
+    addr.sll_ifindex = static_cast<int>(if_index);
+    addr.sll_halen = ETH_ALEN;
+    return addr;
+}
+
+}  // namespace
+
 auto MmapContext::tx_flush() -> Status
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     if (!valid()) {
         return failure(MmapError::not_open);
     }
 
     // sendto with interface address kicks the kernel to transmit pending frames
-    struct sockaddr_ll addr{};
-    addr.sll_family = AF_PACKET;
-    addr.sll_protocol = htons(ethertype_ != 0 ? ethertype_ : ETH_P_ALL);
-    addr.sll_ifindex = static_cast<int>(if_index_);
-    addr.sll_halen = ETH_ALEN;
+    auto const addr = transmit_kick_address(ethertype_, if_index_);
 
     if (::sendto(fd_, nullptr, 0, 0, sockaddr_cast(addr), sizeof(addr)) < 0) {
         // EAGAIN/EWOULDBLOCK is OK (means nothing to send)

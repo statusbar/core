@@ -985,19 +985,23 @@ void DpllWatch::lose(Loss const loss, std::error_code const error, int64_t const
 }
 
 auto DpllWatch::read_one(int64_t const now_ns) -> bool
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     // MSG_TRUNC: a notification too big for the buffer is known to have
     // been cut, and is dropped whole rather than parsed in part.
     ssize_t const received = ::recv(fd_.get(), buffer_.data(), buffer_.size(), MSG_TRUNC);
-    if (received >= 0) {
-        if (static_cast<size_t>(received) > buffer_.size()) {
-            lose(Loss::truncated, {}, now_ns);
-        } else {
-            deliver(std::span<uint8_t const>{buffer_.data(), static_cast<size_t>(received)}, now_ns);
-        }
-        return true;
+    if (received < 0) {
+        return read_on_after(errno, now_ns);
     }
-    int const error = errno;
+    if (static_cast<size_t>(received) > buffer_.size()) {
+        lose(Loss::truncated, {}, now_ns);
+    } else {
+        deliver(std::span<uint8_t const>{buffer_.data(), static_cast<size_t>(received)}, now_ns);
+    }
+    return true;
+}
+
+auto DpllWatch::read_on_after(int const error, int64_t const now_ns) -> bool
+{
     if ((error == EAGAIN) || (error == EWOULDBLOCK)) {
         return false;  // drained
     }

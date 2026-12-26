@@ -176,6 +176,52 @@ auto TerminalTui::cols() const -> int
     return 80;
 }
 
+namespace {
+
+// Read the next byte of an escape sequence from standard input, waiting at
+// most 50 ms for it. Returns false when none arrives in that time, which
+// tells a standalone Escape press from the start of a multi-byte sequence.
+auto read_sequence_byte(unsigned char& byte) -> bool
+{
+    pollfd pfd{.fd = STDIN_FILENO, .events = POLLIN, .revents = 0};
+    return (::poll(&pfd, 1, 50) > 0) && (::read(STDIN_FILENO, &byte, 1) == 1);
+}
+
+// The key that the last byte of an "ESC [" sequence stands for: an arrow
+// key, or Escape for any other byte.
+auto arrow_key(unsigned char const last) -> int
+{
+    switch (last) {
+        case 'A':
+            return KEY_UP;
+        case 'B':
+            return KEY_DOWN;
+        case 'C':
+            return KEY_RIGHT;
+        case 'D':
+            return KEY_LEFT;
+        default:
+            return KEY_ESCAPE;
+    }
+}
+
+// The key an Escape byte begins: an arrow key when "[" and a letter follow
+// it (e.g. ESC [ A for arrow up), else Escape itself.
+auto read_escape_key() -> int
+{
+    unsigned char seq0 = 0;
+    if ((!read_sequence_byte(seq0)) || (seq0 != '[')) {
+        return KEY_ESCAPE;
+    }
+    unsigned char seq1 = 0;
+    if (!read_sequence_byte(seq1)) {
+        return KEY_ESCAPE;
+    }
+    return arrow_key(seq1);
+}
+
+}  // namespace
+
 auto TerminalTui::read_key() const -> int
 {
     unsigned char ch = 0;
@@ -191,35 +237,8 @@ auto TerminalTui::read_key() const -> int
     // Potential escape sequence for arrow keys. Use poll() with a
     // short timeout to distinguish a standalone Escape press from
     // the start of a multi-byte sequence (e.g. ESC [ A for arrow up).
-    if (ch == KEY_ESCAPE) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        pollfd pfd{.fd = STDIN_FILENO, .events = POLLIN, .revents = 0};
-        if (::poll(&pfd, 1, 50) <= 0) {
-            return KEY_ESCAPE;  // no more bytes within 50ms — standalone Escape
-        }
-        unsigned char seq0 = 0;
-        if ((::read(STDIN_FILENO, &seq0, 1) != 1) || (seq0 != '[')) {
-            return KEY_ESCAPE;
-        }
-        if (::poll(&pfd, 1, 50) <= 0) {
-            return KEY_ESCAPE;
-        }
-        unsigned char seq1 = 0;
-        if (::read(STDIN_FILENO, &seq1, 1) != 1) {
-            return KEY_ESCAPE;
-        }
-
-        switch (seq1) {
-            case 'A':
-                return KEY_UP;
-            case 'B':
-                return KEY_DOWN;
-            case 'C':
-                return KEY_RIGHT;
-            case 'D':
-                return KEY_LEFT;
-            default:
-                return KEY_ESCAPE;
-        }
+    if (ch == KEY_ESCAPE) {
+        return read_escape_key();
     }
 
     return static_cast<int>(ch);

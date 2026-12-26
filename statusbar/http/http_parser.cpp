@@ -98,6 +98,165 @@ void split_list(std::string_view value, Visit visit)
     }
 }
 
+/// The text of the line that starts at `begin` and ends with the LF at
+/// `terminator`, without the CR of a CRLF.
+[[nodiscard]] auto line_text(std::span<uint8_t const> buffer, size_t begin, size_t terminator) noexcept -> std::string_view
+{
+    size_t end = terminator;
+    if ((end > begin) && (buffer[end - 1] == '\r')) {
+        --end;
+    }
+    auto const* data = reinterpret_cast<char const*>(buffer.data());  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+    return {data + begin, end - begin};
+}
+
+/// The three parts of a request line.
+struct RequestLine
+{
+    std::string_view method;
+    std::string_view target;
+    std::string_view version;
+};
+
+/// Split `METHOD SP TARGET SP VERSION` at its two spaces; nothing for a
+/// line with fewer or more.
+[[nodiscard]] auto split_request_line(std::string_view line) noexcept -> std::optional<RequestLine>
+{
+    auto const sp1 = line.find(' ');
+    if (sp1 == std::string_view::npos) {
+        return std::nullopt;
+    }
+    auto const sp2 = line.find(' ', sp1 + 1);
+    if ((sp2 == std::string_view::npos) || (line.find(' ', sp2 + 1) != std::string_view::npos)) {
+        return std::nullopt;
+    }
+    return RequestLine{
+        .method = line.substr(0, sp1), .target = line.substr(sp1 + 1, sp2 - sp1 - 1), .version = line.substr(sp2 + 1)};
+}
+
+/// Whether a request target is in origin-form and printable ASCII. An
+/// embedded server has no use for absolute-form, authority-form, or
+/// asterisk-form targets.
+[[nodiscard]] auto is_origin_form(std::string_view target) noexcept -> bool
+{
+    if (target.empty() || (target.front() != '/')) {
+        return false;
+    }
+    for (char const c : target) {
+        auto const b = uint8_t(c);
+        if ((b < 0x21) || (b > 0x7E)) {
+            return false;  // control bytes, space, or non-ASCII
+        }
+    }
+    return true;
+}
+
+/// The byte the percent-encoding at raw[at] decodes to. Negative where the
+/// encoding is cut short or is not two hex digits, and for an encoded NUL
+/// or '/': the NUL is an attack, and the '/' would alter segmentation
+/// after decoding.
+[[nodiscard]] auto percent_decoded_at(std::string_view raw, size_t at) noexcept -> int
+{
+    if ((at + 2) >= raw.size()) {
+        return -1;
+    }
+    int const hi = hex_nibble(raw[at + 1]);
+    int const lo = hex_nibble(raw[at + 2]);
+    if ((hi < 0) || (lo < 0)) {
+        return -1;
+    }
+    int const decoded = (hi << 4) | lo;
+    return ((decoded == '\0') || (decoded == '/')) ? -1 : decoded;
+}
+
+/// Where the path segment that starts with the '/' at `slash` ends: the
+/// next '/', or the end of the path.
+[[nodiscard]] auto segment_end(std::string_view path, size_t slash) noexcept -> size_t
+{
+    size_t end = slash + 1;
+    while ((end < path.size()) && (path[end] != '/')) {
+        ++end;
+    }
+    return end;
+}
+
+/// The kept part of a path during dot-segment removal (RFC 3986 §5.2.4),
+/// written in place at the front of the buffer the segments are read from.
+struct KeptPath
+{
+    char* path;
+    size_t length{0};
+    bool trailing_slash{false};
+
+    /// Take the next segment. ".." above the root is a traversal attempt,
+    /// not a path: false. A trailing "." or ".." keeps its directory form
+    /// (trailing '/').
+    [[nodiscard]] auto take(std::string_view seg) noexcept -> bool
+    {
+        if (seg.empty() || (seg == ".")) {
+            trailing_slash = true;  // collapse "//", drop "."
+        } else if (seg == "..") {
+            if (length == 0) {
+                return false;
+            }
+            while ((length > 0) && (path[length - 1] != '/')) {
+                --length;
+            }
+            --length;  // drop the '/' too
+            trailing_slash = true;
+        } else {
+            // Shift the kept segment down over any removed bytes.
+            path[length++] = '/';
+            for (size_t k = 0; k < seg.size(); ++k) {
+                path[length++] = seg[k];  // seg aliases the buffer further ahead; length never overtakes it
+            }
+            trailing_slash = false;
+        }
+        return true;
+    }
+
+    /// Close the path: the root, or a directory form, ends with '/'.
+    /// @return the length of the kept path
+    [[nodiscard]] auto finish() noexcept -> size_t
+    {
+        if ((length == 0) || trailing_slash) {
+            path[length++] = '/';
+        }
+        return length;
+    }
+};
+
+/// The field name of a header line: the token before its colon. Empty for
+/// a line that starts with whitespace (obs-fold is obsolete), has no colon
+/// or nothing before it, or has a name that is not a token.
+[[nodiscard]] auto field_name_of(std::string_view line) noexcept -> std::string_view
+{
+    if ((line.front() == ' ') || (line.front() == '\t')) {
+        return {};
+    }
+    auto const colon = line.find(':');
+    if ((colon == std::string_view::npos) || (colon == 0)) {
+        return {};
+    }
+    auto const name = line.substr(0, colon);
+    return std::all_of(name.begin(), name.end(), is_tchar) ? name : std::string_view{};
+}
+
+/// Whether a field value holds no control bytes.
+/// field-value = VCHAR / SP / HTAB / obs-text (RFC 9110 §5.5): only
+/// controls are refused. Compared as unsigned so that bytes >= 0x80
+/// (obs-text) get the same verdict whether char is signed or not.
+[[nodiscard]] auto is_field_value(std::string_view value) noexcept -> bool
+{
+    for (char const c : value) {
+        auto const b = uint8_t(c);
+        if (((b < 0x20) || (b == 0x7F)) && (b != '\t')) {
+            return false;
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 auto HttpRequest::header(std::string_view name) const noexcept -> std::string_view
@@ -146,61 +305,13 @@ auto HttpParser::parse(std::span<uint8_t const> buffer) noexcept -> ParseState
     if (state_ != ParseState::need_more) {
         return state_;
     }
-    auto const* data = reinterpret_cast<char const*>(buffer.data());  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-    while (phase_ != Phase::done) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        // Find the next line terminator, resuming where the last feed
-        // stopped scanning.
-        size_t i = scanned_;
-        while ((i < buffer.size()) && (buffer[i] != '\n')) {
-            ++i;
-        }
+    while (phase_ != Phase::done) {
+        size_t const i = next_line_end(buffer);
         if (i >= buffer.size()) {
-            scanned_ = i;
-            // Enforce limits on the still-incomplete line so an attacker
-            // cannot park an endless line in the rx buffer.
-            if ((phase_ == Phase::request_line) && ((i - consumed_) > limits_.max_request_line)) {
-                return fail(414);
-            }
-            if ((phase_ == Phase::headers) && ((head_bytes_after_line_ + (i - consumed_)) > limits_.max_header_block)) {
-                return fail(431);
-            }
+            return incomplete_line(i);
+        }
+        if (!take_line(line_text(buffer, consumed_, i), (i + 1) - consumed_)) {
             return state_;
-        }
-        size_t end = i;
-        if ((end > consumed_) && (buffer[end - 1] == '\r')) {
-            --end;
-        }
-        std::string_view const line{data + consumed_, end - consumed_};
-        size_t const line_total = (i + 1) - consumed_;
-
-        if (phase_ == Phase::request_line) {
-            if (line_total > limits_.max_request_line) {
-                return fail(414);
-            }
-            if (line.empty()) {
-                // RFC 9112 §2.2: ignore blank line(s) before the request line.
-                consumed_ = i + 1;
-                scanned_ = consumed_;
-                continue;
-            }
-            if (!parse_request_line(line)) {
-                return state_;
-            }
-            phase_ = Phase::headers;
-        } else {
-            head_bytes_after_line_ += line_total;
-            if (head_bytes_after_line_ > limits_.max_header_block) {
-                return fail(431);
-            }
-            if (line.empty()) {
-                if (!finish_head()) {
-                    return state_;
-                }
-                phase_ = Phase::done;
-                state_ = ParseState::complete;
-            } else if (!parse_header_line(line)) {
-                return state_;
-            }
         }
         consumed_ = i + 1;
         scanned_ = consumed_;
@@ -208,20 +319,87 @@ auto HttpParser::parse(std::span<uint8_t const> buffer) noexcept -> ParseState
     return state_;
 }
 
-auto HttpParser::parse_request_line(std::string_view line) noexcept -> bool
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    auto const sp1 = line.find(' ');
-    if (sp1 == std::string_view::npos) {
-        return fail(400), false;
+/// Find the next line terminator, resuming where the last feed stopped
+/// scanning.
+/// @return the index of the LF, or buffer.size() when there is none yet
+auto HttpParser::next_line_end(std::span<uint8_t const> buffer) const noexcept -> size_t
+{
+    size_t i = scanned_;
+    while ((i < buffer.size()) && (buffer[i] != '\n')) {
+        ++i;
     }
-    auto const sp2 = line.find(' ', sp1 + 1);
-    if ((sp2 == std::string_view::npos) || (line.find(' ', sp2 + 1) != std::string_view::npos)) {
-        return fail(400), false;
-    }
-    auto const method = line.substr(0, sp1);
-    auto const target = line.substr(sp1 + 1, sp2 - sp1 - 1);
-    auto const version = line.substr(sp2 + 1);
+    return i;
+}
 
+/// Note how far a still-incomplete line was scanned, and enforce the
+/// limits on it so an attacker cannot park an endless line in the rx
+/// buffer.
+auto HttpParser::incomplete_line(size_t scanned) noexcept -> ParseState
+{
+    scanned_ = scanned;
+    if ((phase_ == Phase::request_line) && ((scanned - consumed_) > limits_.max_request_line)) {
+        return fail(414);
+    }
+    if ((phase_ == Phase::headers) && ((head_bytes_after_line_ + (scanned - consumed_)) > limits_.max_header_block)) {
+        return fail(431);
+    }
+    return state_;
+}
+
+/// Take one complete line of the head; line_total counts its terminator.
+auto HttpParser::take_line(std::string_view line, size_t line_total) noexcept -> bool
+{
+    if (phase_ == Phase::request_line) {
+        return take_request_line(line, line_total);
+    }
+    return take_header_line(line, line_total);
+}
+
+auto HttpParser::take_request_line(std::string_view line, size_t line_total) noexcept -> bool
+{
+    if (line_total > limits_.max_request_line) {
+        return fail(414), false;
+    }
+    if (line.empty()) {
+        // RFC 9112 §2.2: ignore blank line(s) before the request line.
+        return true;
+    }
+    if (!parse_request_line(line)) {
+        return false;
+    }
+    phase_ = Phase::headers;
+    return true;
+}
+
+auto HttpParser::take_header_line(std::string_view line, size_t line_total) noexcept -> bool
+{
+    head_bytes_after_line_ += line_total;
+    if (head_bytes_after_line_ > limits_.max_header_block) {
+        return fail(431), false;
+    }
+    if (line.empty()) {
+        return complete_head();
+    }
+    return parse_header_line(line);
+}
+
+auto HttpParser::parse_request_line(std::string_view line) noexcept -> bool
+{
+    auto const parts = split_request_line(line);
+    if (!parts) {
+        return fail(400), false;
+    }
+    if (!parse_method(parts->method)) {
+        return false;
+    }
+    if (!parse_version(parts->version)) {
+        return false;
+    }
+    return parse_target(parts->target);
+}
+
+auto HttpParser::parse_method(std::string_view method) noexcept -> bool
+{
     if (method == "GET") {
         request_.method = HttpMethod::get;
     } else if (method == "HEAD") {
@@ -236,7 +414,11 @@ auto HttpParser::parse_request_line(std::string_view line) noexcept -> bool
         bool const token = (!method.empty()) && std::all_of(method.begin(), method.end(), is_tchar);
         return fail(token ? 501 : 400), false;
     }
+    return true;
+}
 
+auto HttpParser::parse_version(std::string_view version) noexcept -> bool
+{
     if (version == "HTTP/1.1") {
         request_.version_minor = 1;
     } else if (version == "HTTP/1.0") {
@@ -246,17 +428,13 @@ auto HttpParser::parse_request_line(std::string_view line) noexcept -> bool
     } else {
         return fail(400), false;
     }
+    return true;
+}
 
-    // Origin-form only: an embedded server has no use for absolute-form,
-    // authority-form, or asterisk-form targets.
-    if (target.empty() || (target.front() != '/')) {
+auto HttpParser::parse_target(std::string_view target) noexcept -> bool
+{
+    if (!is_origin_form(target)) {
         return fail(400), false;
-    }
-    for (char const c : target) {
-        auto const b = uint8_t(c);
-        if ((b < 0x21) || (b > 0x7E)) {
-            return fail(400), false;  // control bytes, space, or non-ASCII
-        }
     }
     request_.target = target;
     auto const question = target.find('?');
@@ -265,102 +443,81 @@ auto HttpParser::parse_request_line(std::string_view line) noexcept -> bool
 }
 
 auto HttpParser::decode_and_normalize_path(std::string_view raw) noexcept -> bool
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    // Pass 1: percent-decode into path_. Encoded NUL is an attack, and an
-    // encoded '/' would alter segmentation after decoding — both refused.
+{
+    auto const decoded_length = percent_decode_path(raw);
+    if (!decoded_length) {
+        return fail(400), false;
+    }
+    return remove_dot_segments(*decoded_length);
+}
+
+/// Pass 1: percent-decode into path_.
+/// @return the decoded length, or nothing for an encoding that is refused
+auto HttpParser::percent_decode_path(std::string_view raw) noexcept -> std::optional<size_t>
+{
     size_t n = 0;
     for (size_t i = 0; i < raw.size(); ++i) {
         char c = raw[i];
-        if (c == '%') {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-            if ((i + 2) >= raw.size()) {
-                return fail(400), false;
+        if (c == '%') {
+            int const decoded = percent_decoded_at(raw, i);
+            if (decoded < 0) {
+                return std::nullopt;
             }
-            int const hi = hex_nibble(raw[i + 1]);
-            int const lo = hex_nibble(raw[i + 2]);
-            if ((hi < 0) || (lo < 0)) {
-                return fail(400), false;
-            }
-            c = char((hi << 4) | lo);
-            if ((c == '\0') || (c == '/')) {
-                return fail(400), false;
-            }
+            c = char(decoded);
             i += 2;
         }
         path_[n++] = c;
     }
+    return n;
+}
 
-    // Pass 2: dot-segment removal (RFC 3986 §5.2.4) in place. ".." above
-    // the root is a traversal attempt, not a path — refused. A trailing
-    // "." or ".." keeps its directory form (trailing '/').
-    std::string_view const in{path_.data(), n};
-    size_t out = 0;
+/// Pass 2: dot-segment removal (RFC 3986 §5.2.4) in place, over the first
+/// `length` bytes of path_.
+auto HttpParser::remove_dot_segments(size_t length) noexcept -> bool
+{
+    std::string_view const in{path_.data(), length};
+    KeptPath kept{.path = path_.data()};
     size_t i = 0;
-    bool trailing_slash = false;
     while (i < in.size()) {
         // in[i] == '/' by construction.
-        size_t j = i + 1;
-        while ((j < in.size()) && (in[j] != '/')) {
-            ++j;
-        }
-        auto const seg = in.substr(i + 1, j - i - 1);
-        if (seg.empty() || (seg == ".")) {
-            trailing_slash = true;  // collapse "//", drop "."
-        } else if (seg == "..") {
-            if (out == 0) {
-                return fail(400), false;
-            }
-            while ((out > 0) && (path_[out - 1] != '/')) {
-                --out;
-            }
-            --out;  // drop the '/' too
-            trailing_slash = true;
-        } else {
-            // Shift the kept segment down over any removed bytes.
-            path_[out++] = '/';
-            for (size_t k = 0; k < seg.size(); ++k) {
-                path_[out++] = seg[k];  // seg aliases path_ further ahead; out never overtakes it
-            }
-            trailing_slash = false;
+        size_t const j = segment_end(in, i);
+        if (!kept.take(in.substr(i + 1, j - i - 1))) {
+            return fail(400), false;
         }
         i = j;
     }
-    if (out == 0) {
-        path_[out++] = '/';
-    } else if (trailing_slash) {
-        path_[out++] = '/';
-    }
-    request_.path = std::string_view{path_.data(), out};
+    request_.path = std::string_view{path_.data(), kept.finish()};
     return true;
 }
 
 auto HttpParser::parse_header_line(std::string_view line) noexcept -> bool
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    if ((line.front() == ' ') || (line.front() == '\t')) {
-        return fail(400), false;  // obs-fold is obsolete
-    }
-    auto const colon = line.find(':');
-    if ((colon == std::string_view::npos) || (colon == 0)) {
+{
+    auto const name = field_name_of(line);
+    if (name.empty()) {
         return fail(400), false;
     }
-    auto const name = line.substr(0, colon);
-    if (!std::all_of(name.begin(), name.end(), is_tchar)) {
+    auto const value = trim_ows(line.substr(name.size() + 1));
+    if (!is_field_value(value)) {
         return fail(400), false;
     }
-    auto const value = trim_ows(line.substr(colon + 1));
-    // field-value = VCHAR / SP / HTAB / obs-text (RFC 9110 §5.5): only
-    // controls are refused. Compared as unsigned so that bytes >= 0x80
-    // (obs-text) get the same verdict whether char is signed or not.
-    for (char const c : value) {
-        auto const b = uint8_t(c);
-        if (((b < 0x20) || (b == 0x7F)) && (b != '\t')) {
-            return fail(400), false;
-        }
-    }
+    return store_header(name, value);
+}
+
+/// Keep a header for the request, and act on it where the parser itself
+/// understands it.
+auto HttpParser::store_header(std::string_view name, std::string_view value) noexcept -> bool
+{
     if (header_count_ >= limits_.max_header_count) {
         return fail(431), false;
     }
     headers_[header_count_++] = HttpHeader{.name = name, .value = value};
+    return apply_header(name, value);
+}
 
+/// Act on the headers that frame the message or the connection: Host,
+/// Content-Length, Transfer-Encoding and Connection.
+auto HttpParser::apply_header(std::string_view name, std::string_view value) noexcept -> bool
+{
     if (iequals(name, "host")) {
         if (seen_host_) {
             return fail(400), false;
@@ -403,6 +560,18 @@ auto HttpParser::finish_head() noexcept -> bool
         return fail(411), false;
     }
     request_.headers = std::span<HttpHeader const>{headers_.data(), header_count_};
+    return true;
+}
+
+/// The blank line that ends the head: check the head as a whole, and the
+/// request is complete.
+auto HttpParser::complete_head() noexcept -> bool
+{
+    if (!finish_head()) {
+        return false;
+    }
+    phase_ = Phase::done;
+    state_ = ParseState::complete;
     return true;
 }
 

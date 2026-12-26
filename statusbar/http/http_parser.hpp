@@ -30,7 +30,9 @@
 
 #include "statusbar/http/http_limits.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -120,10 +122,24 @@ class HttpParser
     // Not [[nodiscard]]: used both as `return fail(s);` and in the
     // `return fail(s), false;` comma idiom inside bool helpers.
     auto fail(uint16_t status) noexcept -> ParseState;
+    // The bool helpers return false after fail() has recorded the status.
+    [[nodiscard]] auto next_line_end(std::span<uint8_t const> buffer) const noexcept -> size_t;
+    [[nodiscard]] auto incomplete_line(size_t scanned) noexcept -> ParseState;
+    [[nodiscard]] auto take_line(std::string_view line, size_t line_total) noexcept -> bool;
+    [[nodiscard]] auto take_request_line(std::string_view line, size_t line_total) noexcept -> bool;
+    [[nodiscard]] auto take_header_line(std::string_view line, size_t line_total) noexcept -> bool;
     [[nodiscard]] auto parse_request_line(std::string_view line) noexcept -> bool;
+    [[nodiscard]] auto parse_method(std::string_view method) noexcept -> bool;
+    [[nodiscard]] auto parse_version(std::string_view version) noexcept -> bool;
+    [[nodiscard]] auto parse_target(std::string_view target) noexcept -> bool;
     [[nodiscard]] auto parse_header_line(std::string_view line) noexcept -> bool;
+    [[nodiscard]] auto store_header(std::string_view name, std::string_view value) noexcept -> bool;
+    [[nodiscard]] auto apply_header(std::string_view name, std::string_view value) noexcept -> bool;
     [[nodiscard]] auto finish_head() noexcept -> bool;
+    [[nodiscard]] auto complete_head() noexcept -> bool;
     [[nodiscard]] auto decode_and_normalize_path(std::string_view raw) noexcept -> bool;
+    [[nodiscard]] auto percent_decode_path(std::string_view raw) noexcept -> std::optional<size_t>;
+    [[nodiscard]] auto remove_dot_segments(size_t length) noexcept -> bool;
 
     HttpLimits limits_;
     std::vector<HttpHeader> headers_;  ///< sized max_header_count at construction

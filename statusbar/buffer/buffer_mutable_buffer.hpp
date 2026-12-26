@@ -120,15 +120,8 @@ class MutableBuffer
     ///                 and be no longer than the total buffer).
     ///
     constexpr auto set_span(std::span<uint8_t const> const new_span) noexcept -> void
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        // Hoisted into locals: STATUSBAR_ASSERT may expand to [[assume]],
-        // which ignores expressions with potential side effects.
-        auto const* const new_data = new_span.data();
-        auto const* const total_data = mutable_total_span_.data();
-        auto const new_size = new_span.size();
-        auto const total_size = mutable_total_span_.size();
-        STATUSBAR_ASSERT((new_data == total_data) && "set_span: span must start at the buffer start");
-        STATUSBAR_ASSERT((new_size <= total_size) && "set_span: span longer than the buffer");
+    {
+        assert_is_prefix_of_buffer(new_span);
         immutable_span_ = new_span;
     }
 
@@ -246,11 +239,10 @@ class MutableBuffer
     /// \precondition src.size() <= available_space()
     /// \param src The span of bytes to append.
     auto append_unchecked(std::span<uint8_t const> const src) noexcept -> void
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        auto const src_size = src.size();
+    {
+        auto const required_length = src.size();
         auto const space = available_space();
-        STATUSBAR_ASSERT((src_size <= space) && "append_unchecked: insufficient space");
-        auto const required_length = src_size;
+        STATUSBAR_ASSERT((required_length <= space) && "append_unchecked: insufficient space");
         auto const destination_span = span_of_available_space(required_length);
         span_copy(destination_span, src);
         set_span(total_buffer_span().subspan(0, get_span().size() + required_length));
@@ -311,6 +303,22 @@ class MutableBuffer
             "store_unchecked: offset + length exceeds buffer size");
         auto const destination_span = mutable_total_span_.subspan(offset, required_length);
         span_copy(destination_span, src);
+    }
+
+  private:
+    /// Assert, in debug builds, that a span starts where the total buffer
+    /// starts and is no longer than it.
+    /// \param new_span The span set_span() is about to take as the used span.
+    constexpr auto assert_is_prefix_of_buffer(std::span<uint8_t const> const new_span) const noexcept -> void
+    {
+        // Hoisted into locals: STATUSBAR_ASSERT may expand to [[assume]],
+        // which ignores expressions with potential side effects.
+        auto const* const new_data = new_span.data();
+        auto const* const total_data = mutable_total_span_.data();
+        auto const new_size = new_span.size();
+        auto const total_size = mutable_total_span_.size();
+        STATUSBAR_ASSERT((new_data == total_data) && "set_span: span must start at the buffer start");
+        STATUSBAR_ASSERT((new_size <= total_size) && "set_span: span longer than the buffer");
     }
 };
 

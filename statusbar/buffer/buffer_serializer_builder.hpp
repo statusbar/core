@@ -116,17 +116,9 @@ class BufferSerializerBuilder
         requires traits::WireValue<T>
     auto append_unchecked(T const& value) noexcept -> BufferSerializerBuilder&
     {
-        if (!error_) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+        if (!error_) {
             auto const required_size = protocol::serialized_size(value);
-
-            // Caller's contract per the doc comment is to ensure there is room.
-            // span_of_available_space() returns an empty span when too small, so
-            // we cannot use it here without re-introducing a buffer overflow when
-            // the caller violates the precondition. Take the subspan directly
-            // and assert.
-            auto const space = destination_buffer_.available_space();
-            STATUSBAR_ASSERT((required_size <= space) && "append_unchecked: insufficient space");
-            auto const available_span = destination_buffer_.total_buffer_span().subspan(destination_buffer_.size(), required_size);
+            auto const available_span = unchecked_space(required_size);
             using protocol::store_unchecked;
             auto const bytes_written = store_unchecked(available_span, value);
             (void)destination_buffer_.advance_unchecked(bytes_written);
@@ -223,6 +215,26 @@ class BufferSerializerBuilder
     /// \return The number of bytes written so far.
     ///
     [[nodiscard]] auto position() const noexcept -> size_t { return destination_buffer_.size(); }
+
+  private:
+    ///
+    /// The next bytes after the used span, taken without a bounds check.
+    ///
+    /// The caller's contract is to ensure there is room.
+    /// span_of_available_space() returns an empty span when the space is
+    /// too small, so it cannot be used here without re-introducing a buffer
+    /// overflow when the caller violates the precondition. The subspan is
+    /// taken directly, behind an assert.
+    ///
+    /// \param required_size The number of bytes wanted.
+    /// \return The span of that many bytes at the write position.
+    ///
+    [[nodiscard]] auto unchecked_space(size_t const required_size) const noexcept -> std::span<uint8_t>
+    {
+        auto const space = destination_buffer_.available_space();
+        STATUSBAR_ASSERT((required_size <= space) && "append_unchecked: insufficient space");
+        return destination_buffer_.total_buffer_span().subspan(destination_buffer_.size(), required_size);
+    }
 };
 
 ///

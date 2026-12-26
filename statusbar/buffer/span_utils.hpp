@@ -72,15 +72,24 @@ struct octet_range_t
     template <typename Byte, size_t Extent>
         requires(std::is_same_v<std::remove_const_t<Byte>, uint8_t>)
     [[nodiscard]] auto apply(std::span<Byte, Extent> const base) const noexcept -> std::span<Byte>
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    {
         auto const base_size = base.size();
         STATUSBAR_ASSERT((start <= base_size) && "octet_range_t.start past end of buffer");
         auto const safe_start = std::min(start, base_size);
         auto const remaining = base_size - safe_start;
+        return base.subspan(safe_start, length_within(remaining));
+    }
+
+    /// The length this range takes of the bytes that remain after `start`,
+    /// clamped to them. Asserts in debug builds when `length` asks for more.
+    /// \param remaining The number of bytes of the base span after `start`.
+    /// \return `remaining` for `std::dynamic_extent`, else the smaller of
+    ///         `length` and `remaining`.
+    [[nodiscard]] auto length_within(size_t const remaining) const noexcept -> size_t
+    {
         STATUSBAR_ASSERT(
             ((length == std::dynamic_extent) || (length <= remaining)) && "octet_range_t.length exceeds available bytes");
-        auto const safe_length = (length == std::dynamic_extent) ? remaining : std::min(length, remaining);
-        return base.subspan(safe_start, safe_length);
+        return (length == std::dynamic_extent) ? remaining : std::min(length, remaining);
     }
 };
 

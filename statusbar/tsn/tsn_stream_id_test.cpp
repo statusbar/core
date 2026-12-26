@@ -12,6 +12,7 @@
 #include <expected>
 #include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 using namespace statusbar;
@@ -539,6 +540,49 @@ TEST(stream_id, from_string_with_whitespace)
 
     EXPECT_TRUE(result.has_value());
     EXPECT_EQ(result->get_unique_id(), 0x1234);
+}
+
+TEST(stream_id, from_string_each_separator_after_the_eui48)
+{
+    for (std::string_view const text :
+         {"aa:bb:cc:dd:ee:ff:12", "aa:bb:cc:dd:ee:ff-12", "aa:bb:cc:dd:ee:ff.12", "aa:bb:cc:dd:ee:ff/12"}) {
+        auto const result = stream_id_from_string(text);
+        EXPECT_TRUE(result.has_value());
+        EXPECT_EQ(result->get_unique_id(), 0x12);
+    }
+}
+
+TEST(stream_id, from_string_full_length_takes_any_character_after_the_eui48)
+{
+    auto const result = stream_id_from_string("aa:bb:cc:dd:ee:ffX1234");
+
+    EXPECT_TRUE(result.has_value());
+    EXPECT_EQ(result->get_unique_id(), 0x1234);
+}
+
+TEST(stream_id, from_string_short_of_full_length_needs_a_separator)
+{
+    EXPECT_FALSE(stream_id_from_string("aa:bb:cc:dd:ee:ffX12").has_value());
+    EXPECT_FALSE(stream_id_from_string("aa:bb:cc:dd:ee:ff").has_value());
+}
+
+TEST(stream_id, from_string_eui48_without_separators)
+{
+    for (std::string_view const text : {"aabbccddeeff:1234", "aabbccddeeff-1234", "aabbccddeeff 1234"}) {
+        auto const result = stream_id_from_string(text);
+        EXPECT_TRUE(result.has_value());
+        EXPECT_EQ(result->get_system_address().value[0], 0xAA);
+        EXPECT_EQ(result->get_unique_id(), 0x1234);
+    }
+    EXPECT_FALSE(stream_id_from_string("aabbccddeeff1234").has_value());
+    EXPECT_FALSE(stream_id_from_string("aabbccddeef:1234").has_value());
+}
+
+TEST(stream_id, from_string_unique_id_is_one_to_four_hex_digits)
+{
+    EXPECT_FALSE(stream_id_from_string("aa:bb:cc:dd:ee:ff:").has_value());
+    EXPECT_FALSE(stream_id_from_string("aa:bb:cc:dd:ee:ff:12345").has_value());
+    EXPECT_EQ(stream_id_from_string("aa:bb:cc:dd:ee:ff:1")->get_unique_id(), 0x1);
 }
 
 TEST(stream_id, from_string_invalid_too_short)

@@ -20,60 +20,79 @@ auto to_string(StreamId const& stream_id) -> std::string
     return result;
 }
 
-auto from_string(std::string_view str, StreamId* /*tag*/) noexcept -> std::optional<StreamId>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    str = ieee::trim_whitespace(str);
+namespace {
 
-    // Find the separator between EUI-48 and unique_id
-    // Could be : or - or . or /
-    // EUI-48 is 17 chars (with separators) or 12 chars (without)
+/// The two texts a stream ID is written as: the EUI-48, then the unique ID.
+struct StreamIdParts
+{
+    std::string_view eui48;
+    std::string_view unique_id;
+};
 
-    std::string_view eui48_part;
-    std::string_view unique_id_part;
+/// True for a character that may stand between the EUI-48 and the unique ID
+/// when the EUI-48 is written with its own separators.
+constexpr auto is_part_separator(char const c) noexcept -> bool
+{
+    return (c == ':') || (c == '-') || (c == '.') || (c == '/');
+}
 
-    // Try to find various separators after the EUI-48 portion
-    size_t const sep_pos = 17;  // After "aa:bb:cc:dd:ee:ff"
-    (void)sep_pos;
+/// True when the text starts with a 17 character EUI-48
+/// ("aa:bb:cc:dd:ee:ff"): either a separator follows it, or the text is the
+/// full 22 characters or more.
+constexpr auto has_separated_eui48(std::string_view const str) noexcept -> bool
+{
+    return ((str.size() > 17) && is_part_separator(str[17])) || (str.size() >= 22);
+}
 
-    if (((str.size() > 17) && ((str[17] == ':') || (str[17] == '-') || (str[17] == '.') || (str[17] == '/'))) ||
-        (str.size() >= 22)) {
-        // Format with separator after "aa:bb:cc:dd:ee:ff" or full 22+ char format
-        eui48_part = str.substr(0, 17);
-        unique_id_part = str.substr(18);
-    } else if ((str.size() > 12) && (str.size() <= 17)) {
-        // Might be "aabbccddeeff:1234" format
-        size_t const pos = str.find_first_of(":-./ ");
-        if (pos == 12) {
-            eui48_part = str.substr(0, 12);
-            unique_id_part = str.substr(13);
-        } else {
-            return std::nullopt;
+/// Find the separator between the EUI-48 and the unique ID of a trimmed
+/// stream ID and return the text on each side of it. The EUI-48 is 17
+/// characters (with separators) or 12 characters (without); nullopt for any
+/// other form.
+auto split_stream_id(std::string_view const str) noexcept -> std::optional<StreamIdParts>
+{
+    if (has_separated_eui48(str)) {
+        return StreamIdParts{str.substr(0, 17), str.substr(18)};
+    }
+    // Might be "aabbccddeeff:1234" format
+    if ((str.size() > 12) && (str.size() <= 17)) {
+        if (str.find_first_of(":-./ ") == 12) {
+            return StreamIdParts{str.substr(0, 12), str.substr(13)};
         }
-    } else {
+    }
+    return std::nullopt;
+}
+
+/// Parse a unique ID: one to four hex digits. nullopt for anything else.
+auto parse_unique_id(std::string_view const text) noexcept -> std::optional<uint16_t>
+{
+    if (text.empty() || (text.size() > 4)) {
         return std::nullopt;
     }
-
-    // Parse EUI-48
-    auto eui48_opt = ieee::eui48_from_string(eui48_part);
-    if (!eui48_opt) {
-        return std::nullopt;
-    }
-
-    // Parse unique_id (hex, 1-4 digits)
-    if (unique_id_part.empty() || (unique_id_part.size() > 4)) {
-        return std::nullopt;
-    }
-
     uint16_t unique_id = 0;
-    for (char const c : unique_id_part) {
+    for (char const c : text) {
         auto const digit = ieee::parse_hex_digit(c);
         if (digit == 255) {
             return std::nullopt;
         }
         unique_id = static_cast<uint16_t>((unique_id << 4) | digit);
     }
+    return unique_id;
+}
 
-    return StreamId{*eui48_opt, unique_id};
+}  // namespace
+
+auto from_string(std::string_view str, StreamId* /*tag*/) noexcept -> std::optional<StreamId>
+{
+    auto const parts = split_stream_id(ieee::trim_whitespace(str));
+    if (!parts) {
+        return std::nullopt;
+    }
+    auto const eui48 = ieee::eui48_from_string(parts->eui48);
+    auto const unique_id = parse_unique_id(parts->unique_id);
+    if ((!eui48) || (!unique_id)) {
+        return std::nullopt;
+    }
+    return StreamId{*eui48, *unique_id};
 }
 
 auto stream_id_from_string(std::string_view str) noexcept -> std::optional<StreamId>

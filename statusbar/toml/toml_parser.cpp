@@ -10,6 +10,81 @@
 
 namespace statusbar::toml {
 
+namespace {
+
+// What a from_chars() result means for a number that must fill its text up
+// to `end`: number_overflow when it is out of range, invalid_number when
+// no number was read or text is left over.
+auto from_chars_status(std::from_chars_result const& result, char const* const end) -> Status
+{
+    if (result.ec == std::errc::result_out_of_range) {
+        return failure(TomlError::number_overflow);
+    }
+    if ((result.ec != std::errc{}) || (result.ptr != end)) {
+        return failure(TomlError::invalid_number);
+    }
+    return success();
+}
+
+// Where the digits of a non-decimal literal start: after its sign, if it
+// has one, and the two characters of its 0x, 0o or 0b prefix.
+auto prefixed_digits(std::string const& num_str) -> char const*
+{
+    char const* digit_start = num_str.c_str();
+    if ((*digit_start == '-') || (*digit_start == '+')) {
+        ++digit_start;
+    }
+    return digit_start + 2;  // skip 0x / 0o / 0b
+}
+
+// The integer value of a magnitude and its sign; number_overflow when it
+// does not fit in an int64_t.
+auto signed_value(uint64_t const uvalue, bool const negative) -> StatusValue<Value>
+{
+    if (negative) {
+        if (uvalue > (static_cast<uint64_t>(INT64_MAX) + 1U)) {
+            return failure(TomlError::number_overflow);
+        }
+        return success(Value{-static_cast<int64_t>(uvalue)});
+    }
+    if (uvalue > static_cast<uint64_t>(INT64_MAX)) {
+        return failure(TomlError::number_overflow);
+    }
+    return success(Value{static_cast<int64_t>(uvalue)});
+}
+
+// True when the collected text of a number holds no digits: it is empty or
+// a lone sign, which is how inf and nan begin.
+auto has_no_digits(std::string const& num_str) -> bool
+{
+    return num_str.empty() || (num_str == "+") || (num_str == "-");
+}
+
+// The table that holds the last segment of a key path: `table` itself for
+// a plain key, else the table the segments before the last name, created
+// as needed. nullptr when one of those segments is not a table.
+auto parent_of_key(Table& table, std::span<std::string const> const segments) -> Table*
+{
+    if (segments.size() > 1) {
+        return table.get_or_create_table(segments.first(segments.size() - 1));
+    }
+    return &table;
+}
+
+// Set a key path of an inline table to a value. Dotted keys go by the same
+// rule as insert_key_value.
+auto set_inline_entry(Table& table, std::vector<std::string> segments, Value value) -> Status
+{
+    Table* const parent = parent_of_key(table, segments);
+    if (parent == nullptr) {
+        return failure(TomlError::type_mismatch);
+    }
+    parent->set(std::move(segments.back()), std::move(value));
+    return success();
+}
+
+}  // namespace
+
 auto Parser::parse_file(std::string_view path) -> StatusValue<Table>
 {
     std::ifstream file{std::string{path}};  // NOLINT(misc-const-correctness) — stream is read from
@@ -209,33 +284,44 @@ auto Parser::get_or_create_array_of_tables(Table& root, std::span<std::string co
     return v->as_array();
 }
 
-auto Parser::parse_key_value() -> StatusValue<std::pair<std::vector<std::string>, Value>>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    auto key_result = parse_key_path();
-    if (!key_result) {
-        return failure(key_result.error());
-    }
-
+auto Parser::expect_equals() -> Status
+{
     skip_whitespace();
-
     if (peek() != '=') {
         return failure(TomlError::expected_equals);
     }
     advance();
-
     skip_whitespace();
+    return success();
+}
 
+auto Parser::parse_key_and_value() -> StatusValue<std::pair<std::vector<std::string>, Value>>
+{
+    auto key_result = parse_key_path();
+    if (!key_result) {
+        return failure(key_result.error());
+    }
+    if (auto const equals = expect_equals(); !equals) {
+        return failure(equals.error());
+    }
     auto value_result = parse_value();
     if (!value_result) {
         return failure(value_result.error());
     }
+    return success(std::make_pair(std::move(*key_result), std::move(*value_result)));
+}
 
+auto Parser::parse_key_value() -> StatusValue<std::pair<std::vector<std::string>, Value>>
+{
+    auto kv_result = parse_key_and_value();
+    if (!kv_result) {
+        return kv_result;
+    }
     skip_whitespace();
-    if ((!at_end()) && (peek() != '\n') && (peek() != '\r') && (peek() != '#')) {
+    if (!at_line_end()) {
         return failure(TomlError::expected_newline);
     }
-
-    return success(std::make_pair(std::move(*key_result), std::move(*value_result)));
+    return kv_result;
 }
 
 auto Parser::parse_key_path() -> StatusValue<std::vector<std::string>>
@@ -289,8 +375,35 @@ auto Parser::parse_bare_key() -> StatusValue<std::string>
     return success(std::move(result));
 }
 
+auto Parser::parse_string_value(char const quote) -> StatusValue<Value>
+{
+    auto const to_value = [](std::string s) -> Value { return Value{std::move(s)}; };
+    bool const multiline = (peek(1) == quote) && (peek(2) == quote);
+    if (quote == '"') {
+        return (multiline ? parse_multiline_basic_string() : parse_basic_string()).transform(to_value);
+    }
+    return (multiline ? parse_multiline_literal_string() : parse_literal_string()).transform(to_value);
+}
+
+auto Parser::parse_unquoted_value(char const first) -> StatusValue<Value>
+{
+    if ((first == 't') || (first == 'f')) {
+        return parse_boolean().transform([](bool b) -> Value { return Value{b}; });
+    }
+    if (first == '[') {
+        return parse_array().transform([](Array a) -> Value { return Value{std::move(a)}; });
+    }
+    if (first == '{') {
+        return parse_inline_table().transform([](Table t) -> Value { return Value{std::move(t)}; });
+    }
+    if (is_number_start(first)) {
+        return parse_number();
+    }
+    return failure(TomlError::expected_value);
+}
+
 auto Parser::parse_value() -> StatusValue<Value>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     skip_whitespace();
 
     if (at_end()) {
@@ -298,35 +411,10 @@ auto Parser::parse_value() -> StatusValue<Value>
     }
 
     char const c = peek();
-
-    if (c == '"') {
-        if ((peek(1) == '"') && (peek(2) == '"')) {
-            return parse_multiline_basic_string().transform([](std::string s) -> Value { return Value{std::move(s)}; });
-        }
-        return parse_basic_string().transform([](std::string s) -> Value { return Value{std::move(s)}; });
+    if ((c == '"') || (c == '\'')) {
+        return parse_string_value(c);
     }
-    if (c == '\'') {
-        if ((peek(1) == '\'') && (peek(2) == '\'')) {
-            return parse_multiline_literal_string().transform([](std::string s) -> Value { return Value{std::move(s)}; });
-        }
-        return parse_literal_string().transform([](std::string s) -> Value { return Value{std::move(s)}; });
-    }
-    if ((c == 't') || (c == 'f')) {
-        return parse_boolean().transform([](bool b) -> Value { return Value{b}; });
-    }
-    if (c == '[') {
-        return parse_array().transform([](Array a) -> Value { return Value{std::move(a)}; });
-    }
-    if (c == '{') {
-        return parse_inline_table().transform([](Table t) -> Value { return Value{std::move(t)}; });
-    }
-    auto const is_number_start = [](char ch) {
-        return (ch == '-') || (ch == '+') || (ch == 'n') || (ch == 'i') || (std::isdigit(static_cast<unsigned char>(ch)) != 0);
-    };
-    if (is_number_start(c)) {
-        return parse_number();
-    }
-    return failure(TomlError::expected_value);
+    return parse_unquoted_value(c);
 }
 
 auto Parser::parse_escape_sequence(char escaped, std::string& result) -> Status
@@ -403,9 +491,9 @@ auto Parser::parse_basic_string() -> StatusValue<std::string>
     return failure(TomlError::unterminated_string);
 }
 
-auto Parser::parse_multiline_basic_string() -> StatusValue<std::string>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    // Skip opening """
+void Parser::skip_multiline_opening()
+{
+    // Skip the three opening quotes
     advance();
     advance();
     advance();
@@ -417,6 +505,11 @@ auto Parser::parse_multiline_basic_string() -> StatusValue<std::string>
         advance();
         advance();
     }
+}
+
+auto Parser::parse_multiline_basic_string() -> StatusValue<std::string>
+{
+    skip_multiline_opening();
 
     std::string result;
     while (!at_end()) {
@@ -481,19 +574,8 @@ auto Parser::parse_literal_string() -> StatusValue<std::string>
 }
 
 auto Parser::parse_multiline_literal_string() -> StatusValue<std::string>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    // Skip opening '''
-    advance();
-    advance();
-    advance();
-
-    // Skip immediate newline if present
-    if (peek() == '\n') {
-        advance();
-    } else if ((peek() == '\r') && (peek(1) == '\n')) {
-        advance();
-        advance();
-    }
+{
+    skip_multiline_opening();
 
     std::string result;
     while (!at_end()) {
@@ -568,8 +650,22 @@ auto Parser::parse_boolean() -> StatusValue<bool>
     return failure(TomlError::invalid_boolean);
 }
 
+auto Parser::base_of_prefix_letter(char const c) noexcept -> NumberBase
+{
+    if ((c == 'x') || (c == 'X')) {
+        return NumberBase::Hex;
+    }
+    if ((c == 'o') || (c == 'O')) {
+        return NumberBase::Octal;
+    }
+    if ((c == 'b') || (c == 'B')) {
+        return NumberBase::Binary;
+    }
+    return NumberBase::Decimal;
+}
+
 auto Parser::collect_number_prefix(std::string& num_str) -> NumberBase
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     if ((peek() == '+') || (peek() == '-')) {
         num_str += advance();
     }
@@ -577,20 +673,11 @@ auto Parser::collect_number_prefix(std::string& num_str) -> NumberBase
         return NumberBase::Decimal;
     }
     num_str += advance();
-    char const next = peek();
-    if ((next == 'x') || (next == 'X')) {
+    auto const base = base_of_prefix_letter(peek());
+    if (base != NumberBase::Decimal) {
         num_str += advance();
-        return NumberBase::Hex;
     }
-    if ((next == 'o') || (next == 'O')) {
-        num_str += advance();
-        return NumberBase::Octal;
-    }
-    if ((next == 'b') || (next == 'B')) {
-        num_str += advance();
-        return NumberBase::Binary;
-    }
-    return NumberBase::Decimal;
+    return base;
 }
 
 void Parser::collect_number_digits(std::string& num_str, NumberBase base, bool& has_dot, bool& has_exp)
@@ -664,106 +751,92 @@ auto Parser::parse_float_literal(std::string const& num_str) -> StatusValue<Valu
     return success(Value{value});
 }
 
-auto Parser::parse_int_literal(std::string const& num_str, NumberBase base) -> StatusValue<Value>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    char const* const start = num_str.c_str();
-    char const* const end_ptr = num_str.c_str() + num_str.size();
-
-    // Decimal: from_chars handles the sign directly.
-    if (base == NumberBase::Decimal) {
-        int64_t value = 0;
-        auto [ptr, ec] = std::from_chars(start, end_ptr, value, 10);
-        if (ec == std::errc::result_out_of_range) {
-            return failure(TomlError::number_overflow);
-        }
-        if ((ec != std::errc{}) || (ptr != end_ptr)) {
-            return failure(TomlError::invalid_number);
-        }
-        return success(Value{value});
-    }
-
-    // Non-decimal: handle sign manually and skip the 2-char base prefix.
-    char const* digit_start = start;
-    if ((*digit_start == '-') || (*digit_start == '+')) {
-        ++digit_start;
-    }
-    digit_start += 2;  // skip 0x / 0o / 0b
-    int numeric_base = 10;
+auto Parser::radix_of(NumberBase const base) noexcept -> int
+{
     switch (base) {
         case NumberBase::Hex:
-            numeric_base = 16;
-            break;
+            return 16;
         case NumberBase::Octal:
-            numeric_base = 8;
-            break;
+            return 8;
         case NumberBase::Binary:
-            numeric_base = 2;
-            break;
+            return 2;
         case NumberBase::Decimal:
-            break;  // unreachable; handled above
+            break;
     }
+    return 10;
+}
 
-    bool const negative = (*start == '-');
+auto Parser::parse_decimal_literal(std::string const& num_str) -> StatusValue<Value>
+{
+    char const* const end_ptr = num_str.c_str() + num_str.size();
+    int64_t value = 0;
+    auto const result = std::from_chars(num_str.c_str(), end_ptr, value, 10);
+    if (auto const read = from_chars_status(result, end_ptr); !read) {
+        return failure(read.error());
+    }
+    return success(Value{value});
+}
+
+auto Parser::parse_prefixed_literal(std::string const& num_str, NumberBase const base) -> StatusValue<Value>
+{
+    char const* const end_ptr = num_str.c_str() + num_str.size();
     uint64_t uvalue = 0;
-    auto [ptr, ec] = std::from_chars(digit_start, end_ptr, uvalue, numeric_base);
-    if (ec == std::errc::result_out_of_range) {
-        return failure(TomlError::number_overflow);
+    auto const result = std::from_chars(prefixed_digits(num_str), end_ptr, uvalue, radix_of(base));
+    if (auto const read = from_chars_status(result, end_ptr); !read) {
+        return failure(read.error());
     }
-    if ((ec != std::errc{}) || (ptr != end_ptr)) {
-        return failure(TomlError::invalid_number);
+    return signed_value(uvalue, num_str.starts_with('-'));
+}
+
+auto Parser::parse_int_literal(std::string const& num_str, NumberBase base) -> StatusValue<Value>
+{
+    // Decimal: from_chars handles the sign directly. Non-decimal: the sign
+    // is handled by hand and the 2-char base prefix is skipped.
+    if (base == NumberBase::Decimal) {
+        return parse_decimal_literal(num_str);
     }
-    if (negative) {
-        if (uvalue > (static_cast<uint64_t>(INT64_MAX) + 1U)) {
-            return failure(TomlError::number_overflow);
-        }
-        return success(Value{-static_cast<int64_t>(uvalue)});
+    return parse_prefixed_literal(num_str, base);
+}
+
+auto Parser::parse_number_text(std::string const& num_str, NumberBase const base, bool const is_float) -> StatusValue<Value>
+{
+    if (has_no_digits(num_str)) {
+        return parse_inf_or_nan(num_str);
     }
-    if (uvalue > static_cast<uint64_t>(INT64_MAX)) {
-        return failure(TomlError::number_overflow);
+    if (is_float) {
+        return parse_float_literal(num_str);
     }
-    return success(Value{static_cast<int64_t>(uvalue)});
+    return parse_int_literal(num_str, base);
 }
 
 auto Parser::parse_number() -> StatusValue<Value>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     std::string num_str;
     auto const base = collect_number_prefix(num_str);
 
     bool has_dot = false;
     bool has_exp = false;
     collect_number_digits(num_str, base, has_dot, has_exp);
-
-    if (num_str.empty() || (num_str == "+") || (num_str == "-")) {
-        return parse_inf_or_nan(num_str);
-    }
-    if (has_dot || has_exp) {
-        return parse_float_literal(num_str);
-    }
-    return parse_int_literal(num_str, base);
+    return parse_number_text(num_str, base, has_dot || has_exp);
 }
 
-auto Parser::parse_array() -> StatusValue<Array>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    if (peek() != '[') {
-        return failure(TomlError::unterminated_array);
-    }
-    advance();
-
-    // Guard against stack exhaustion on hostile deeply-nested input like
-    // `[[[[...]]]]`. parse_array -> parse_value -> parse_array recursion
-    // would otherwise blow the stack on attacker-controlled config files.
+auto Parser::enter_nesting() -> Status
+{
     if (nesting_depth_ >= max_nesting_depth) {
         return failure(TomlError::nesting_too_deep);
     }
     ++nesting_depth_;
+    return success();
+}
 
+auto Parser::parse_array_elements() -> StatusValue<Array>
+{
     Array result;
     skip_whitespace_and_newlines();
 
     while ((!at_end()) && (peek() != ']')) {
         auto value_result = parse_value();
         if (!value_result) {
-            --nesting_depth_;
             return forward_failure(value_result);
         }
         result.push_back(std::move(*value_result));
@@ -776,66 +849,44 @@ auto Parser::parse_array() -> StatusValue<Array>
         }
     }
 
-    --nesting_depth_;
-
     if (peek() != ']') {
         return failure(TomlError::unterminated_array);
     }
     advance();
-
     return success(std::move(result));
 }
 
-auto Parser::parse_inline_table() -> StatusValue<Table>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    if (peek() != '{') {
-        return failure(TomlError::unterminated_inline_table);
+auto Parser::parse_array() -> StatusValue<Array>
+{
+    if (peek() != '[') {
+        return failure(TomlError::unterminated_array);
     }
     advance();
 
-    // Same stack-exhaustion guard as parse_array: parse_inline_table ->
-    // parse_value -> parse_inline_table recursion bounded to max_nesting_depth.
-    if (nesting_depth_ >= max_nesting_depth) {
-        return failure(TomlError::nesting_too_deep);
+    // parse_array -> parse_value -> parse_array recursion is bounded by
+    // the nesting guard, on hostile input like `[[[[...]]]]`.
+    if (auto const entered = enter_nesting(); !entered) {
+        return failure(entered.error());
     }
-    ++nesting_depth_;
+    auto result = parse_array_elements();
+    --nesting_depth_;
+    return result;
+}
 
+auto Parser::parse_inline_table_entries() -> StatusValue<Table>
+{
     Table result;
     skip_whitespace();
 
-    while ((!at_end()) && (peek() != '}')) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        auto key_result = parse_key_path();
-        if (!key_result) {
-            --nesting_depth_;
-            return forward_failure(key_result);
+    while ((!at_end()) && (peek() != '}')) {
+        auto kv_result = parse_key_and_value();
+        if (!kv_result) {
+            return forward_failure(kv_result);
         }
-
-        skip_whitespace();
-
-        if (peek() != '=') {
-            --nesting_depth_;
-            return failure(TomlError::expected_equals);
+        auto const stored = set_inline_entry(result, std::move(kv_result->first), std::move(kv_result->second));
+        if (!stored) {
+            return failure(stored.error());
         }
-        advance();
-
-        skip_whitespace();
-
-        auto value_result = parse_value();
-        if (!value_result) {
-            --nesting_depth_;
-            return forward_failure(value_result);
-        }
-
-        // Dotted keys in inline tables, by the same rule as insert_key_value.
-        Table* parent = &result;
-        if (key_result->size() > 1) {
-            parent = result.get_or_create_table(std::span<std::string const>{*key_result}.first(key_result->size() - 1));
-            if (parent == nullptr) {
-                --nesting_depth_;
-                return failure(TomlError::type_mismatch);
-            }
-        }
-        parent->set(std::move(key_result->back()), std::move(*value_result));
 
         skip_whitespace();
 
@@ -845,14 +896,28 @@ auto Parser::parse_inline_table() -> StatusValue<Table>
         }
     }
 
-    --nesting_depth_;
-
     if (peek() != '}') {
         return failure(TomlError::unterminated_inline_table);
     }
     advance();
-
     return success(std::move(result));
+}
+
+auto Parser::parse_inline_table() -> StatusValue<Table>
+{
+    if (peek() != '{') {
+        return failure(TomlError::unterminated_inline_table);
+    }
+    advance();
+
+    // Same guard as parse_array: parse_inline_table -> parse_value ->
+    // parse_inline_table recursion is bounded to max_nesting_depth.
+    if (auto const entered = enter_nesting(); !entered) {
+        return failure(entered.error());
+    }
+    auto result = parse_inline_table_entries();
+    --nesting_depth_;
+    return result;
 }
 
 auto Parser::advance() -> char

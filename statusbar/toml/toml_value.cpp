@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -224,6 +225,46 @@ auto Table::get_or_create_table(std::span<std::string const> segments) -> Table*
 // Free function: parse_value_string
 //
 
+namespace {
+
+// The base of an integer literal that has a 0o (octal) or 0b (binary)
+// prefix, which strtoll does not support. 0 for any other text: strtoll
+// with base 0 handles 0x, a leading 0 (octal) and decimal by itself.
+auto prefix_base(std::string const& str) -> int
+{
+    if ((str.size() > 2) && (str[0] == '0')) {
+        if ((str[1] == 'o') || (str[1] == 'O')) {
+            return 8;
+        }
+        if ((str[1] == 'b') || (str[1] == 'B')) {
+            return 2;
+        }
+    }
+    return 0;
+}
+
+// True when the strtoll call just made read at least one character from
+// `start`, stopped at the end of `str`, and set no error.
+auto strtoll_read_all(std::string const& str, char const* const start, char const* const end) -> bool
+{
+    return (errno == 0) && (end == (str.c_str() + str.size())) && (end != start);
+}
+
+// Parse the whole of `str` as an integer, auto-detecting the base: decimal,
+// 0x hex, 0o octal, 0b binary. Nothing when `str` is not wholly an integer
+// or is out of range.
+auto parse_integer(std::string const& str) -> std::optional<int64_t>
+{
+    int const base = prefix_base(str);
+    char const* const start = (base == 0) ? str.c_str() : (str.c_str() + 2);
+    char* end = nullptr;  // NOLINT(misc-const-correctness) - modified by strtoll
+    errno = 0;
+    int64_t const int_val = std::strtoll(start, &end, base);
+    return strtoll_read_all(str, start, end) ? std::optional<int64_t>{int_val} : std::nullopt;
+}
+
+}  // namespace
+
 auto parse_value_string(std::string_view s) -> Value
 {
     // Try boolean
@@ -237,29 +278,9 @@ auto parse_value_string(std::string_view s) -> Value
     // Try integer (auto-detect base: decimal, 0x hex, 0o octal, 0b binary)
     // strtoll with base 0 handles 0x, 0 (octal), and decimal automatically.
     // We also handle 0o and 0b prefixes manually since strtoll doesn't support them.
-    if ((!s.empty()) &&
-        ((std::isdigit(static_cast<unsigned char>(s[0])) != 0) || (s[0] == '-') ||
-         (s[0] == '+'))) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        std::string const str{s};
-        char* end = nullptr;  // NOLINT(misc-const-correctness) - modified by strtoll
-        int base = 0;
-        char const* start = str.c_str();
-
-        // Handle 0o (octal) and 0b (binary) prefixes that strtoll doesn't support
-        if ((str.size() > 2) && (str[0] == '0')) {
-            if ((str[1] == 'o') || (str[1] == 'O')) {
-                base = 8;
-                start = str.c_str() + 2;
-            } else if ((str[1] == 'b') || (str[1] == 'B')) {
-                base = 2;
-                start = str.c_str() + 2;
-            }
-        }
-
-        errno = 0;
-        int64_t const int_val = std::strtoll(start, &end, base);
-        if ((errno == 0) && (end == (str.c_str() + str.size())) && (end != start)) {
-            return Value{int_val};
+    if ((!s.empty()) && ((std::isdigit(static_cast<unsigned char>(s[0])) != 0) || (s[0] == '-') || (s[0] == '+'))) {
+        if (auto const int_val = parse_integer(std::string{s}); int_val.has_value()) {
+            return Value{*int_val};
         }
     }
 

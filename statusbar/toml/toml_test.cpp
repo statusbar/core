@@ -1705,6 +1705,49 @@ TEST(toml_parse_value_string_hex, decimal_no_regression)
 }
 
 //
+// parse_value_string: text that is an integer only if all of it is read
+//
+
+TEST(toml_parse_value_string_integer, signed_values)
+{
+    auto const negative = parse_value_string("-17");
+    EXPECT_TRUE(negative.is_integer());
+    EXPECT_EQ(*negative.as_integer(), -17);
+
+    auto const positive = parse_value_string("+17");
+    EXPECT_TRUE(positive.is_integer());
+    EXPECT_EQ(*positive.as_integer(), 17);
+}
+
+TEST(toml_parse_value_string_integer, text_after_the_digits_is_a_string)
+{
+    auto const v = parse_value_string("12abc");
+    EXPECT_FALSE(v.is_integer());
+    EXPECT_TRUE(v.as_string() == std::string_view{"12abc"});
+}
+
+TEST(toml_parse_value_string_integer, out_of_range_is_a_string)
+{
+    auto const v = parse_value_string("99999999999999999999");
+    EXPECT_FALSE(v.is_integer());
+    EXPECT_TRUE(v.as_string() == std::string_view{"99999999999999999999"});
+}
+
+TEST(toml_parse_value_string_integer, a_lone_sign_is_a_string)
+{
+    auto const v = parse_value_string("-");
+    EXPECT_FALSE(v.is_integer());
+    EXPECT_TRUE(v.as_string() == std::string_view{"-"});
+}
+
+TEST(toml_parse_value_string_integer, a_prefix_with_no_valid_digits_is_a_string)
+{
+    auto const v = parse_value_string("0o9");
+    EXPECT_FALSE(v.is_integer());
+    EXPECT_TRUE(v.as_string() == std::string_view{"0o9"});
+}
+
+//
 // Exhaustive error message coverage
 //
 

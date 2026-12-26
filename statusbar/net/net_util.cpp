@@ -12,8 +12,22 @@
 
 namespace statusbar::net {
 
+namespace {
+
+/// Copy a host and a port out of the text they were found in.
+/// @return true when neither of them is empty.
+[[nodiscard]] auto assign_host_port(
+    std::string_view const host, std::string_view const port, std::string& host_out, std::string& port_out) -> bool
+{
+    host_out = std::string{host};
+    port_out = std::string{port};
+    return (!host_out.empty()) && (!port_out.empty());
+}
+
+}  // namespace
+
 [[nodiscard]] auto split_host_port(std::string_view s, std::string& host_out, std::string& port_out) -> bool
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     if (s.empty()) {
         return false;
     }
@@ -23,18 +37,14 @@ namespace statusbar::net {
         if ((close_bracket == std::string_view::npos) || ((close_bracket + 2) >= s.size()) || (s[close_bracket + 1] != ':')) {
             return false;
         }
-        host_out = std::string{s.substr(1, close_bracket - 1)};
-        port_out = std::string{s.substr(close_bracket + 2)};
-        return (!host_out.empty()) && (!port_out.empty());
+        return assign_host_port(s.substr(1, close_bracket - 1), s.substr(close_bracket + 2), host_out, port_out);
     }
 
     auto const pos = s.rfind(':');
     if (pos == std::string_view::npos) {
         return false;
     }
-    host_out = std::string{s.substr(0, pos)};
-    port_out = std::string{s.substr(pos + 1)};
-    return (!host_out.empty()) && (!port_out.empty());
+    return assign_host_port(s.substr(0, pos), s.substr(pos + 1), host_out, port_out);
 }
 
 [[nodiscard]] auto address_to_host_port(SocketAddress const& addr, std::string& host_out, uint16_t& port_out) -> bool

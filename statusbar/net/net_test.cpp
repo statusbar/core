@@ -466,6 +466,37 @@ TEST(net_util, split_host_port_invalid)
     std::string host;
     std::string port;
     EXPECT_FALSE(split_host_port("noport", host, port));
+    EXPECT_FALSE(split_host_port("", host, port));
+    EXPECT_FALSE(split_host_port(":3478", host, port));
+    EXPECT_FALSE(split_host_port("example.com:", host, port));
+}
+
+TEST(net_util, split_host_port_invalid_brackets)
+{
+    std::string host;
+    std::string port;
+    EXPECT_FALSE(split_host_port("[fe80::1", host, port));
+    EXPECT_FALSE(split_host_port("[fe80::1]", host, port));
+    EXPECT_FALSE(split_host_port("[fe80::1]:", host, port));
+    EXPECT_FALSE(split_host_port("[fe80::1]9999", host, port));
+    EXPECT_FALSE(split_host_port("[]:9999", host, port));
+}
+
+TEST(net_util, split_host_port_splits_at_the_last_colon)
+{
+    std::string host;
+    std::string port;
+    EXPECT_TRUE(split_host_port("a:b:80", host, port));
+    EXPECT_EQ(host, "a:b");
+    EXPECT_EQ(port, "80");
+}
+
+TEST(net_addr, from_string_empty_host_is_the_any_address)
+{
+    auto result = SocketAddress::from_string("", "8080", SOCK_DGRAM);
+    EXPECT_TRUE(result.has_value());
+    EXPECT_TRUE(result->valid());
+    EXPECT_EQ(result->port(), 8080);
 }
 
 TEST(net_util, parse_hex_into)

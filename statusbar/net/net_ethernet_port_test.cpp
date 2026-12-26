@@ -342,6 +342,117 @@ TEST(classifier_vlan, tagged_frame)
     EXPECT_EQ(tc.classify(frame), FrameAction::forward_tap);
 }
 
+TEST(classifier_vlan, untagged_only_rule_passes_over_a_tagged_frame)
+{
+    TrafficClassifier tc;
+    ClassifierRule rule;
+    rule.ethertype = 0x88F7;
+    rule.vlan_match = VlanMatch::untagged_only;
+    rule.action = FrameAction::process;
+    tc.set_rules(std::span<ClassifierRule const>(&rule, 1));
+
+    std::array<uint8_t, 64> untagged{};
+    untagged[12] = 0x88;
+    untagged[13] = 0xF7;
+    EXPECT_EQ(tc.classify(untagged), FrameAction::process);
+
+    std::array<uint8_t, 64> tagged{};
+    tagged[12] = 0x81;
+    tagged[13] = 0x00;
+    tagged[15] = 0x2A;
+    tagged[16] = 0x88;
+    tagged[17] = 0xF7;
+    EXPECT_EQ(tc.classify(tagged), FrameAction::forward_tap);
+}
+
+TEST(classifier_vlan, tagged_any_rule_takes_every_vid_and_no_untagged_frame)
+{
+    TrafficClassifier tc;
+    ClassifierRule rule;
+    rule.ethertype = 0x88F7;
+    rule.vlan_match = VlanMatch::tagged_any;
+    rule.action = FrameAction::process;
+    tc.set_rules(std::span<ClassifierRule const>(&rule, 1));
+
+    std::array<uint8_t, 64> tagged{};
+    tagged[12] = 0x81;
+    tagged[13] = 0x00;
+    tagged[15] = 0x2A;
+    tagged[16] = 0x88;
+    tagged[17] = 0xF7;
+    EXPECT_EQ(tc.classify(tagged), FrameAction::process);
+    tagged[15] = 0x63;
+    EXPECT_EQ(tc.classify(tagged), FrameAction::process);
+
+    std::array<uint8_t, 64> untagged{};
+    untagged[12] = 0x88;
+    untagged[13] = 0xF7;
+    EXPECT_EQ(tc.classify(untagged), FrameAction::forward_tap);
+}
+
+TEST(classifier_vlan, tagged_exact_rule_passes_over_an_untagged_frame)
+{
+    TrafficClassifier tc;
+    ClassifierRule rule;
+    rule.ethertype = 0x88F7;
+    rule.vlan_match = VlanMatch::tagged_exact;
+    rule.vlan_id = 0;
+    rule.action = FrameAction::process;
+    tc.set_rules(std::span<ClassifierRule const>(&rule, 1));
+
+    std::array<uint8_t, 64> untagged{};
+    untagged[12] = 0x88;
+    untagged[13] = 0xF7;
+    EXPECT_EQ(tc.classify(untagged), FrameAction::forward_tap);
+}
+
+TEST(classifier_vlan, pcp_rule_matches_its_priority_only)
+{
+    TrafficClassifier tc;
+    ClassifierRule rule;
+    rule.ethertype = 0x88F7;
+    rule.vlan_match = VlanMatch::tagged_any;
+    rule.vlan_pcp = 3;
+    rule.action = FrameAction::process;
+    tc.set_rules(std::span<ClassifierRule const>(&rule, 1));
+
+    std::array<uint8_t, 64> frame{};
+    frame[12] = 0x81;
+    frame[13] = 0x00;
+    frame[14] = 0x60;  // PCP=3
+    frame[15] = 0x2A;
+    frame[16] = 0x88;
+    frame[17] = 0xF7;
+    EXPECT_EQ(tc.classify(frame), FrameAction::process);
+
+    frame[14] = 0x40;  // PCP=2
+    EXPECT_EQ(tc.classify(frame), FrameAction::forward_tap);
+}
+
+TEST(classifier_ip, udp_port_rule_needs_the_udp_protocol_in_the_rule)
+{
+    // A port with ip_protocol left at "any" never matches.
+    TrafficClassifier tc;
+    ClassifierRule rule;
+    rule.ethertype = 0x0800;
+    rule.udp_port = 319;
+    rule.action = FrameAction::process;
+    tc.set_rules(std::span<ClassifierRule const>(&rule, 1));
+
+    std::array<uint8_t, 64> frame{};
+    frame[12] = 0x08;
+    frame[13] = 0x00;
+    frame[14] = 0x45;
+    frame[23] = 17;
+    frame[36] = 0x01;
+    frame[37] = 0x3F;
+    EXPECT_EQ(tc.classify(frame), FrameAction::forward_tap);
+
+    rule.ip_protocol = 17;
+    tc.set_rules(std::span<ClassifierRule const>(&rule, 1));
+    EXPECT_EQ(tc.classify(frame), FrameAction::process);
+}
+
 TEST(classifier_ip, udp_port_match)
 {
     // IPv4 (0x0800) + UDP (proto=17) + dest port 319 → process

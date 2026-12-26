@@ -209,6 +209,11 @@ class SocketAddress
     [[nodiscard]] auto to_string() const -> std::string;
 
   private:
+    /// Resolve a numeric host and service with getaddrinfo(). A null `host`
+    /// asks for the any-address form, and a null `port` leaves the port
+    /// unset.
+    [[nodiscard]] static auto lookup_numeric(char const* host, char const* port, int socket_type) -> StatusValue<SocketAddress>;
+
     sockaddr_storage storage_{};
     socklen_t length_{0};
 };

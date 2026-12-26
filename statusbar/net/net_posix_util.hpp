@@ -229,6 +229,56 @@ template <typename Payload>
 
 #else  // BSD / macOS
 
+/// The MAC in an `AF_LINK` socket address: the 6 bytes at `LLADDR(sdl)`.
+/// Returns `nullopt` when the link-layer address is not 6 bytes long.
+[[nodiscard]] inline auto mac_of_link_address(struct sockaddr const& address) noexcept -> std::optional<ieee::Eui48>
+{
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) — BSD sockaddr_dl overlay
+    auto const* sdl = reinterpret_cast<sockaddr_dl const*>(&address);
+    if (sdl->sdl_alen != 6) {
+        return std::nullopt;
+    }
+    ieee::Eui48 mac{};
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) — LLADDR returns char*
+    auto const* src = reinterpret_cast<uint8_t const*>(LLADDR(sdl));
+    std::ranges::copy(std::span<uint8_t const>(src, 6), mac.span().begin());
+    return mac;
+}
+
+/// The MAC of the named interface in a `getifaddrs()` list: that of its
+/// first `AF_LINK` entry with a 6-byte address. Returns `nullopt` when the
+/// list has no such entry.
+[[nodiscard]] inline auto mac_in_interface_list(ifaddrs const* const list, char const* const ifname) noexcept
+    -> std::optional<ieee::Eui48>
+{
+    for (ifaddrs const* ifa = list; ifa != nullptr; ifa = ifa->ifa_next) {
+        if ((ifa->ifa_addr == nullptr) || (ifa->ifa_addr->sa_family != AF_LINK)) {
+            continue;
+        }
+        if (std::strncmp(ifa->ifa_name, ifname, IFNAMSIZ) != 0) {
+            continue;
+        }
+        if (auto const mac = mac_of_link_address(*ifa->ifa_addr); mac.has_value()) {
+            return mac;
+        }
+    }
+    return std::nullopt;
+}
+
+/// The MAC of the interface with the NUL-terminated name `ifname`, from a
+/// `getifaddrs()` list that is freed before returning. Returns `nullopt`
+/// when the list cannot be read or does not hold the interface's MAC.
+[[nodiscard]] inline auto mac_of_named_interface(char const* const ifname) noexcept -> std::optional<ieee::Eui48>
+{
+    ifaddrs* ifaddr = nullptr;
+    if (::getifaddrs(&ifaddr) != 0) {
+        return std::nullopt;
+    }
+    auto const result = mac_in_interface_list(ifaddr, ifname);
+    ::freeifaddrs(ifaddr);
+    return result;
+}
+
 /// Read an interface's MAC address via `getifaddrs()`. macOS and the
 /// BSDs do not expose SIOCGIFHWADDR; instead the link-layer address is
 /// reported as an `AF_LINK` `sockaddr_dl` entry returned by getifaddrs.
@@ -237,40 +287,13 @@ template <typename Payload>
 /// any failure (interface name out of range, getifaddrs failure, no
 /// matching AF_LINK entry, non-Ethernet sdl_alen).
 [[nodiscard]] inline auto read_interface_mac(std::string_view iface) noexcept -> std::optional<ieee::Eui48>
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     if (iface.empty() || (iface.size() >= IFNAMSIZ)) {
         return std::nullopt;
     }
     char ifname_buf[IFNAMSIZ]{};
     std::memcpy(ifname_buf, iface.data(), iface.size());
-
-    ifaddrs* ifaddr = nullptr;
-    if (::getifaddrs(&ifaddr) != 0) {
-        return std::nullopt;
-    }
-    std::optional<ieee::Eui48> result;
-    for (ifaddrs const* ifa = ifaddr; ifa != nullptr;
-         ifa = ifa->ifa_next) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        if ((ifa->ifa_addr == nullptr) || (ifa->ifa_addr->sa_family != AF_LINK)) {
-            continue;
-        }
-        if (std::strncmp(ifa->ifa_name, ifname_buf, IFNAMSIZ) != 0) {
-            continue;
-        }
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) — BSD sockaddr_dl overlay
-        auto const* sdl = reinterpret_cast<sockaddr_dl const*>(ifa->ifa_addr);
-        if (sdl->sdl_alen != 6) {
-            continue;
-        }
-        ieee::Eui48 mac{};
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) — LLADDR returns char*
-        auto const* src = reinterpret_cast<uint8_t const*>(LLADDR(sdl));
-        std::ranges::copy(std::span<uint8_t const>(src, 6), mac.span().begin());
-        result = mac;
-        break;
-    }
-    ::freeifaddrs(ifaddr);
-    return result;
+    return mac_of_named_interface(ifname_buf);
 }
 
 #endif  // __linux__

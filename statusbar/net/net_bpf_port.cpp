@@ -72,6 +72,14 @@ void BpfPortContext::swap(BpfPortContext& other) noexcept
 #endif
 }
 
+void BpfPortContext::use_memory_resource(std::pmr::memory_resource* const memory_resource)
+{
+    mem_resource_ = memory_resource != nullptr ? memory_resource : std::pmr::get_default_resource();
+    pool_ = std::pmr::vector<std::array<uint8_t, ETHERNET_PORT_MIN_FRAME_BUFFER>>(mem_resource_);
+    free_list_ = std::pmr::vector<uint64_t>(mem_resource_);
+    launch_times_ = std::pmr::vector<int64_t>(mem_resource_);
+}
+
 //
 // ── Linux Implementation ──────────────────────────────────────────────
 //
@@ -270,15 +278,12 @@ auto BpfPortContext::take_slot(size_t const length, RxTimePoint const now) -> Et
 // ── macOS Implementation ──────────────────────────────────────────────
 //
 
-[[nodiscard]] auto BpfPortContext::open(BpfPortConfig const& config, std::pmr::memory_resource* memory_resource) -> Status
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    close();
+namespace {
 
-    if (config.interface_name.empty()) {
-        return failure(NetError::invalid_argument);
-    }
-
-    // Find and open an available BPF device
+/// Find and open an available BPF device.
+/// @return The descriptor, or below zero with errno set by the last open()
+auto open_bpf_device() -> int
+{
     int bpf_fd = -1;
     char dev_path[32];
     for (int i = 0; i < 100; ++i) {
@@ -291,76 +296,79 @@ auto BpfPortContext::take_slot(size_t const length, RxTimePoint const now) -> Et
             continue;
         }
     }
+    return bpf_fd;
+}
 
-    if (bpf_fd < 0) {
-        return failure(std::error_code(errno, std::system_category()));
-    }
-
-    // Bind to interface
+/// An interface request that names @p interface_name, cut to the length an
+/// interface name may have.
+auto interface_request(std::string_view const interface_name) -> struct ifreq
+{
     struct ifreq ifr{};
-    auto const name_len = config.interface_name.size() < IFNAMSIZ ? config.interface_name.size() : IFNAMSIZ - 1;
+    auto const name_len = interface_name.size() < IFNAMSIZ ? interface_name.size() : IFNAMSIZ - 1;
     for (size_t i = 0; i < name_len; ++i) {
-        ifr.ifr_name[i] = config.interface_name[i];
+        ifr.ifr_name[i] = interface_name[i];
     }
     ifr.ifr_name[name_len] = '\0';
+    return ifr;
+}
 
-    if (::ioctl(bpf_fd, BIOCSETIF, &ifr) < 0) {
-        ::close(bpf_fd);
-        return failure(std::error_code(errno, std::system_category()));
+/// Set one on/off option of a BPF device.
+/// @return false with errno set when the ioctl fails
+auto set_bpf_option(int const fd, unsigned long const request, u_int value) -> bool
+{
+    return ::ioctl(fd, request, &value) >= 0;
+}
+
+/// Put a BPF device in immediate mode and in header complete mode (we
+/// provide the full Ethernet header), and ask it not to show us our own
+/// packets. Only the first two are fatal.
+/// @return false with errno set by the ioctl that failed
+auto set_capture_modes(int const fd) -> bool
+{
+    if ((!set_bpf_option(fd, BIOCIMMEDIATE, 1)) || (!set_bpf_option(fd, BIOCSHDRCMPLT, 1))) {
+        return false;
     }
+    (void)set_bpf_option(fd, BIOCSSEESENT, 0);  // non-fatal
+    return true;
+}
 
-    // Get BPF buffer length
-    u_int buf_len = 0;
-    if (::ioctl(bpf_fd, BIOCGBLEN, &buf_len) < 0) {
-        ::close(bpf_fd);
-        return failure(std::error_code(errno, std::system_category()));
+/// Set the BPF filter that passes frames of one ethertype only.
+/// @return false with errno set when the ioctl fails
+auto set_ethertype_filter(int const fd, uint16_t const ethertype) -> bool
+{
+    struct bpf_insn filter[] = {
+        BPF_STMT(BPF_LD + BPF_H + BPF_ABS, 12),
+        BPF_JUMP(BPF_JMP + BPF_JEQ + BPF_K, ethertype, 0, 1),
+        BPF_STMT(BPF_RET + BPF_K, 0xFFFFFFFF),
+        BPF_STMT(BPF_RET + BPF_K, 0),
+    };
+
+    struct bpf_program prog{};
+    prog.bf_len = sizeof(filter) / sizeof(filter[0]);
+    prog.bf_insns = filter;
+
+    return ::ioctl(fd, BIOCSETF, &prog) >= 0;
+}
+
+/// Bind an open BPF device to the interface @p ifr names, read its buffer
+/// length into @p buf_len, set its capture modes and, for an ethertype
+/// other than zero, its filter.
+/// @return false with errno set by the call that failed
+auto prepare_bpf(int const fd, struct ifreq& ifr, uint16_t const ethertype, unsigned int& buf_len) -> bool
+{
+    if ((::ioctl(fd, BIOCSETIF, &ifr) < 0) || (::ioctl(fd, BIOCGBLEN, &buf_len) < 0)) {
+        return false;
     }
-
-    // Enable immediate mode
-    u_int immediate = 1;
-    if (::ioctl(bpf_fd, BIOCIMMEDIATE, &immediate) < 0) {
-        ::close(bpf_fd);
-        return failure(std::error_code(errno, std::system_category()));
+    if (!set_capture_modes(fd)) {
+        return false;
     }
+    return (ethertype == 0) || set_ethertype_filter(fd, ethertype);
+}
 
-    // Enable header complete mode (we provide the full Ethernet header)
-    u_int hdrcmplt = 1;
-    if (::ioctl(bpf_fd, BIOCSHDRCMPLT, &hdrcmplt) < 0) {
-        ::close(bpf_fd);
-        return failure(std::error_code(errno, std::system_category()));
-    }
-
-    // Don't see our own packets
-    u_int seesent = 0;
-    ::ioctl(bpf_fd, BIOCSSEESENT, &seesent);  // non-fatal
-
-    // Set BPF filter for ethertype if specified
-    if (config.ethertype != 0) {
-        struct bpf_insn filter[] = {
-            BPF_STMT(BPF_LD + BPF_H + BPF_ABS, 12),
-            BPF_JUMP(BPF_JMP + BPF_JEQ + BPF_K, config.ethertype, 0, 1),
-            BPF_STMT(BPF_RET + BPF_K, 0xFFFFFFFF),
-            BPF_STMT(BPF_RET + BPF_K, 0),
-        };
-
-        struct bpf_program prog{};
-        prog.bf_len = sizeof(filter) / sizeof(filter[0]);
-        prog.bf_insns = filter;
-
-        if (::ioctl(bpf_fd, BIOCSETF, &prog) < 0) {
-            ::close(bpf_fd);
-            return failure(std::error_code(errno, std::system_category()));
-        }
-    }
-
-    // Get interface index
-    unsigned int const idx = ::if_nametoindex(ifr.ifr_name);
-    if (idx == 0) {
-        ::close(bpf_fd);
-        return failure(std::error_code(errno, std::system_category()));
-    }
-
-    // Get MAC address via getifaddrs
+/// The MAC address getifaddrs reports for an interface; all zero when it
+/// reports none.
+auto interface_mac(char const* const interface_name) -> ieee::Eui48
+{
     ieee::Eui48 mac{};
     struct ifaddrs* ifaddr = nullptr;
     if (::getifaddrs(&ifaddr) == 0) {
@@ -368,7 +376,7 @@ auto BpfPortContext::take_slot(size_t const length, RxTimePoint const now) -> Et
             if ((ifa->ifa_addr == nullptr) || (ifa->ifa_addr->sa_family != AF_LINK)) {
                 continue;
             }
-            if (std::strncmp(ifa->ifa_name, ifr.ifr_name, IFNAMSIZ) != 0) {
+            if (std::strncmp(ifa->ifa_name, interface_name, IFNAMSIZ) != 0) {
                 continue;
             }
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) — macOS sockaddr_dl overlay
@@ -384,34 +392,91 @@ auto BpfPortContext::take_slot(size_t const length, RxTimePoint const now) -> Et
         }
         ::freeifaddrs(ifaddr);
     }
+    return mac;
+}
 
-    // Set non-blocking
-    int const flags = ::fcntl(bpf_fd, F_GETFL, 0);
-    if ((flags < 0) || (::fcntl(bpf_fd, F_SETFL, flags | O_NONBLOCK) < 0)) {
-        ::close(bpf_fd);
-        return failure(std::error_code(errno, std::system_category()));
+/// Set a descriptor non-blocking.
+/// @return false with errno set by the fcntl that failed
+auto make_nonblocking(int const fd) -> bool
+{
+    int const flags = ::fcntl(fd, F_GETFL, 0);
+    return (flags >= 0) && (::fcntl(fd, F_SETFL, flags | O_NONBLOCK) >= 0);
+}
+
+}  // namespace
+
+[[nodiscard]] auto BpfPortContext::open(BpfPortConfig const& config, std::pmr::memory_resource* memory_resource) -> Status
+{
+    close();
+
+    if (config.interface_name.empty()) {
+        return failure(NetError::invalid_argument);
     }
 
-    fd_ = bpf_fd;
-    hardware_address_ = mac;
-    if_index_ = idx;
+    auto const device = open_bound_device(config.interface_name, config.ethertype);
+    if (!device) {
+        return failure(device.error());
+    }
+
+    adopt_device(*device, config, memory_resource);
+    return success();
+}
+
+/// A BPF device opened, bound to the interface and set up for capture.
+auto BpfPortContext::open_bound_device(std::string_view const interface_name, uint16_t const ethertype) -> StatusValue<BoundDevice>
+{
+    BoundDevice device;
+    device.fd = open_bpf_device();
+    if (device.fd < 0) {
+        return failure(std::error_code(errno, std::system_category()));
+    }
+    if (!bind_device(device, interface_name, ethertype)) {
+        ::close(device.fd);
+        return failure(std::error_code(errno, std::system_category()));
+    }
+    return success(device);
+}
+
+/// Bind the open @p device to the interface, set it up for capture and
+/// non-blocking reads, and fill in what the kernel says of it and of the
+/// interface: false with errno set by the call that failed.
+auto BpfPortContext::bind_device(BoundDevice& device, std::string_view const interface_name, uint16_t const ethertype) -> bool
+{
+    auto ifr = interface_request(interface_name);
+    if (!prepare_bpf(device.fd, ifr, ethertype, device.buf_len)) {
+        return false;
+    }
+    device.if_index = ::if_nametoindex(ifr.ifr_name);
+    if (device.if_index == 0) {
+        return false;
+    }
+    device.mac = interface_mac(ifr.ifr_name);
+    return make_nonblocking(device.fd);
+}
+
+/// @p device becomes this port's device, with buffers on
+/// @p memory_resource.
+void BpfPortContext::adopt_device(
+    BoundDevice const& device, BpfPortConfig const& config, std::pmr::memory_resource* const memory_resource)
+{
+    fd_ = device.fd;
+    hardware_address_ = device.mac;
+    if_index_ = device.if_index;
     ethertype_ = config.ethertype;
-    bpf_buf_len_ = buf_len;
+    bpf_buf_len_ = device.buf_len;
+    make_buffers(memory_resource, config.frame_pool_size);
+}
 
-    mem_resource_ = memory_resource != nullptr ? memory_resource : std::pmr::get_default_resource();
-    pool_ = std::pmr::vector<std::array<uint8_t, ETHERNET_PORT_MIN_FRAME_BUFFER>>(mem_resource_);
-    free_list_ = std::pmr::vector<uint64_t>(mem_resource_);
-    launch_times_ = std::pmr::vector<int64_t>(mem_resource_);
+/// The frame pool and a read buffer of the device's buffer length, empty,
+/// on @p memory_resource.
+void BpfPortContext::make_buffers(std::pmr::memory_resource* const memory_resource, size_t const frame_pool_size)
+{
+    use_memory_resource(memory_resource);
     bpf_read_buffer_ = std::pmr::vector<uint8_t>(mem_resource_);
-
-    bpf_read_buffer_.resize(buf_len);
+    bpf_read_buffer_.resize(bpf_buf_len_);
     bpf_read_offset_ = 0;
     bpf_read_length_ = 0;
-
-    size_t const pool_size = config.frame_pool_size > 0 ? config.frame_pool_size : 256;
-    allocate_pool(pool_size);
-
-    return success();
+    allocate_pool((frame_pool_size > 0) ? frame_pool_size : 256);
 }
 
 void BpfPortContext::close() noexcept
@@ -433,7 +498,7 @@ void BpfPortContext::close() noexcept
 }
 
 [[nodiscard]] auto BpfPortContext::tx_commit(uint64_t handle, size_t len) -> Status
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
+{
     if (handle >= pool_.size()) {
         return failure(NetError::invalid_handle);
     }
@@ -442,14 +507,7 @@ void BpfPortContext::close() noexcept
         return failure(NetError::not_connected);
     }
 
-    auto const& buf = pool_[static_cast<size_t>(handle)];
-    size_t const actual_len = (len > ETHERNET_PORT_MIN_FRAME_BUFFER) ? ETHERNET_PORT_MIN_FRAME_BUFFER : len;
-
-    // Write frame to BPF device
-    ssize_t sent = 0;
-    do {
-        sent = ::write(fd_, buf.data(), actual_len);
-    } while ((sent < 0) && (errno == EINTR));
+    ssize_t const sent = write_frame(handle, len);
 
     free_list_.push_back(handle);
 
@@ -458,6 +516,20 @@ void BpfPortContext::close() noexcept
     }
 
     return success();
+}
+
+/// One write to the BPF device of the frame in the slot @p handle, at most
+/// a frame buffer long, tried again when a signal interrupts it: what the
+/// last write() returned, below zero with errno set on failure.
+auto BpfPortContext::write_frame(uint64_t const handle, size_t const len) const -> ssize_t
+{
+    auto const& buf = pool_[static_cast<size_t>(handle)];
+    size_t const actual_len = (len > ETHERNET_PORT_MIN_FRAME_BUFFER) ? ETHERNET_PORT_MIN_FRAME_BUFFER : len;
+    ssize_t sent = 0;
+    do {
+        sent = ::write(fd_, buf.data(), actual_len);
+    } while ((sent < 0) && (errno == EINTR));
+    return sent;
 }
 
 [[nodiscard]] auto BpfPortContext::rx_start(RxTimePoint const now) -> StatusValue<std::optional<EthernetRxSlot>>

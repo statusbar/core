@@ -206,7 +206,25 @@ class BpfPortContext
     [[nodiscard]] auto next_buffered_frame() -> std::optional<EthernetRxSlot>;
     [[nodiscard]] auto copy_into_slot(BpfPacket const& packet) -> EthernetRxSlot;
     [[nodiscard]] auto fill_read_buffer() -> StatusValue<bool>;
+    /// An open BPF device bound to an interface, and what the kernel says
+    /// of both.
+    struct BoundDevice
+    {
+        int fd{-1};
+        unsigned int buf_len{0};
+        unsigned int if_index{0};
+        ieee::Eui48 mac{};
+    };
+    [[nodiscard]] static auto open_bound_device(std::string_view interface_name, uint16_t ethertype) -> StatusValue<BoundDevice>;
+    [[nodiscard]] static auto bind_device(BoundDevice& device, std::string_view interface_name, uint16_t ethertype) -> bool;
+    void adopt_device(BoundDevice const& device, BpfPortConfig const& config, std::pmr::memory_resource* memory_resource);
+    void make_buffers(std::pmr::memory_resource* memory_resource, size_t frame_pool_size);
+    [[nodiscard]] auto write_frame(uint64_t handle, size_t len) const -> ssize_t;
 #endif
+
+    /// Start the frame pool, the free list and the launch times empty on
+    /// @p memory_resource, or on the default resource for nullptr.
+    void use_memory_resource(std::pmr::memory_resource* memory_resource);
 
     /// Allocate the internal frame pool and free list.
     /// @param pool_size Number of frame buffers to allocate

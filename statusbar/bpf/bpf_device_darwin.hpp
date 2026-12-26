@@ -62,6 +62,12 @@ class BpfDeviceDarwin final : public BpfDeviceBase
     /// @return Number of packets captured, or error status
     [[nodiscard]] auto capture_packets() -> StatusValue<int>;
 
+    /// Deliver every packet of one read() of the BPF device
+    /// @param buffer The bytes the read() returned
+    /// @param bytes_read Number of bytes the read() returned, more than zero
+    /// @return Number of packets delivered, or error status
+    [[nodiscard]] auto deliver_batch(char const* buffer, ssize_t bytes_read) -> StatusValue<int>;
+
     /// Open and configure BPF device
     /// @param network_device Network interface name
     /// @param filter Filter configuration

@@ -116,6 +116,37 @@ auto set_bpf(int file_descriptor, char const* eth_port, FilterParams const& filt
     return success();
 }
 
+/// The BPF header of the packet at an offset of a read buffer
+/// @param buffer The bytes one read() of the BPF device returned
+/// @param offset Offset of the packet's header in the buffer
+/// @param bytes_read Number of bytes the read() returned
+/// @return The header, or nullptr when the header or the packet it describes
+///         extends beyond the bytes read (a truncated or corrupted buffer)
+auto whole_packet_at(char const* const buffer, ssize_t const offset, ssize_t const bytes_read) -> bpf_hdr const*
+{
+    // Bounds check: Ensure we have room for bpf_hdr
+    if ((offset + static_cast<ssize_t>(sizeof(bpf_hdr))) > bytes_read) {
+        return nullptr;
+    }
+
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    auto const* const hdr = reinterpret_cast<bpf_hdr const*>(buffer + offset);
+
+    // Bounds check: Ensure packet doesn't extend beyond buffer
+    ssize_t const packet_end = offset + hdr->bh_hdrlen + hdr->bh_caplen;
+    return (packet_end > bytes_read) ? nullptr : hdr;
+}
+
+/// The captured Ethernet frame that follows a BPF header in a read buffer
+/// @param hdr Header of a packet that lies wholly inside the buffer
+/// @return The bh_caplen captured bytes that start bh_hdrlen after the header
+auto frame_of(bpf_hdr const& hdr) -> std::span<uint8_t const>
+{
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    auto const* const packet = reinterpret_cast<uint8_t const*>(&hdr) + hdr.bh_hdrlen;
+    return {packet, static_cast<size_t>(hdr.bh_caplen)};
+}
+
 }  // anonymous namespace
 
 auto BpfDeviceDarwin::process_packet(
@@ -155,9 +186,7 @@ auto BpfDeviceDarwin::process_packet(
 }
 
 auto BpfDeviceDarwin::capture_packets() -> StatusValue<int>
-{  // NOLINT(statusbar-block-statements) a long function that waits for a split
-    int packet_count = 0;
-
+{
     // Use buffer size from filter params, or default
     size_t const buffer_size = filter_params().buffer_size.value_or(bpf_buffer_size);
     auto buffer = std::make_unique<char[]>(buffer_size);
@@ -175,6 +204,11 @@ auto BpfDeviceDarwin::capture_packets() -> StatusValue<int>
         return success(0);
     }
 
+    return deliver_batch(buffer.get(), bytes_read);
+}
+
+auto BpfDeviceDarwin::deliver_batch(char const* const buffer, ssize_t const bytes_read) -> StatusValue<int>
+{
     // Capture a single monotonic timestamp for this entire batch. Each packet
     // also carries its own BPF kernel timestamp (bh_tstamp), which is more
     // precise. The monotonic timestamp here provides a common reference for
@@ -187,38 +221,24 @@ auto BpfDeviceDarwin::capture_packets() -> StatusValue<int>
     }
 
     // Process all packets in the buffer
+    int packet_count = 0;
     ssize_t offset = 0;
-    while (offset < bytes_read) {  // NOLINT(statusbar-block-statements) a long loop that waits for a split
-        // Bounds check: Ensure we have room for bpf_hdr
-        if ((offset + static_cast<ssize_t>(sizeof(bpf_hdr))) > bytes_read) {
+    while (offset < bytes_read) {
+        auto const* const hdr = whole_packet_at(buffer, offset, bytes_read);
+        if (hdr == nullptr) {
             mutable_statistics().buffer_overflows++;
-            break;  // Truncated/corrupted buffer
-        }
-
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-        auto* hdr = reinterpret_cast<bpf_hdr*>(buffer.get() + offset);
-
-        // Bounds check: Ensure packet doesn't extend beyond buffer
-        ssize_t const packet_end = offset + hdr->bh_hdrlen + hdr->bh_caplen;
-        if (packet_end > bytes_read) {
-            mutable_statistics().buffer_overflows++;
-            break;  // Packet extends beyond buffer
+            break;  // Truncated/corrupted buffer, or a packet that extends beyond it
         }
 
         // Validate packet has minimum Ethernet header
         if (hdr->bh_caplen >= ETHERNET_HEADER_MIN_SIZE) {
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-            auto const* packet = reinterpret_cast<uint8_t const*>(buffer.get() + offset + hdr->bh_hdrlen);
-
             packet_count++;
             mutable_statistics().packets_received++;
 
             // A failure is a handler that threw: process_packet() has logged and counted it
             // (callback_errors), and the packets behind this one are still delivered.
             (void)process_packet(
-                {.tv_sec = hdr->bh_tstamp.tv_sec, .tv_usec = hdr->bh_tstamp.tv_usec},
-                monotonic_time,
-                std::span<uint8_t const>(packet, static_cast<size_t>(hdr->bh_caplen)));
+                {.tv_sec = hdr->bh_tstamp.tv_sec, .tv_usec = hdr->bh_tstamp.tv_usec}, monotonic_time, frame_of(*hdr));
         }
 
         // Advance to next packet (BPF_WORDALIGN ensures proper alignment).

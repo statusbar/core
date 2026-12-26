@@ -109,7 +109,7 @@ auto BpfDeviceLinux::process_packet(std::span<uint8_t const> const ethernet_fram
 }
 
 auto BpfDeviceLinux::receive_pdus() -> Status
-{  // NOLINT(statusbar-block-statements) a long function that waits for a split
+{
     if (!is_valid()) {
         return failure(BpfError::invalid_file_descriptor);
     }
@@ -120,19 +120,26 @@ auto BpfDeviceLinux::receive_pdus() -> Status
 
     // Receive packet with MSG_TRUNC to detect truncation
     ssize_t const bytes_read = ::recv(file_descriptor(), buffer.get(), buffer_size, 0);
-
-    if (bytes_read < 0) {
-        if ((errno == EAGAIN) || (errno == EWOULDBLOCK) || (errno == EINTR)) {
-            return success();
-        }
-        mutable_statistics().read_errors++;
-        return failure(BpfError::read_failed);
+    if (bytes_read <= 0) {
+        return status_of_empty_read(bytes_read);
     }
+    return deliver_frame(std::span<uint8_t const>(buffer.get(), static_cast<size_t>(bytes_read)));
+}
 
+auto BpfDeviceLinux::status_of_empty_read(ssize_t const bytes_read) -> Status
+{
     if (bytes_read == 0) {
         return success();
     }
+    if ((errno == EAGAIN) || (errno == EWOULDBLOCK) || (errno == EINTR)) {
+        return success();
+    }
+    mutable_statistics().read_errors++;
+    return failure(BpfError::read_failed);
+}
 
+auto BpfDeviceLinux::deliver_frame(std::span<uint8_t const> const frame) -> Status
+{
     // Get timestamp
     timespec ts{};
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
@@ -143,11 +150,11 @@ auto BpfDeviceLinux::receive_pdus() -> Status
     int64_t const timestamp_ns = (static_cast<int64_t>(ts.tv_sec) * 1'000'000'000) + static_cast<int64_t>(ts.tv_nsec);
 
     // Validate minimum Ethernet frame size
-    if (bytes_read >= static_cast<ssize_t>(ETHERNET_HEADER_MIN_SIZE)) {
+    if (frame.size() >= ETHERNET_HEADER_MIN_SIZE) {
         mutable_statistics().packets_received++;
         // A failure is a handler that threw: process_packet() has logged and counted it
         // (callback_errors), and the read itself succeeded.
-        (void)process_packet(std::span<uint8_t const>(buffer.get(), static_cast<size_t>(bytes_read)), timestamp_ns);
+        (void)process_packet(frame, timestamp_ns);
     }
 
     return success();

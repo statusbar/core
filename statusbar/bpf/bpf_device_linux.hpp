@@ -53,6 +53,20 @@ class BpfDeviceLinux final : public BpfDeviceBase
     /// @return Status indicating success or failure (e.g., callback exception)
     [[nodiscard]] auto process_packet(std::span<uint8_t const> ethernet_frame, int64_t timestamp_ns) -> Status;
 
+    /// The status of a recv() that gave no frame. Reads errno, so it is
+    /// called before anything else can change it.
+    /// @param bytes_read What recv() returned: zero or negative
+    /// @return Success when nothing was waiting or the call was interrupted;
+    ///         read_failed, counted in the statistics, otherwise
+    [[nodiscard]] auto status_of_empty_read(ssize_t bytes_read) -> Status;
+
+    /// Stamp a received frame with the monotonic clock and hand it to
+    /// process_packet() when it is long enough to hold an Ethernet header.
+    /// @param frame The bytes recv() gave
+    /// @return clock_failed, counted in the statistics, when the clock
+    ///         cannot be read; success otherwise
+    [[nodiscard]] auto deliver_frame(std::span<uint8_t const> frame) -> Status;
+
     /// Holds the two values that need to be produced before the base class
     /// is constructed (so the base can take ownership of `fd`) AND need to
     /// flow into a derived-class member (`interface_index_`). Returned by

@@ -153,6 +153,32 @@ inline void print_ne_fail(char const* ea, char const* eb, A const&, B const&, ch
         .section = __FILE_NAME__, .group = #groupname, .name = #testname, .func = test_##groupname##_##testname##_runner});        \
     static void test_##groupname##_##testname##_runner()
 
+namespace statusbar::test::detail {
+
+/// Whether @p a equals @p b, each evaluated once by the caller; says so when they differ.
+template <typename A, typename B>
+[[nodiscard]] inline auto holds_eq(char const* ea, char const* eb, A const& a, B const& b, char const* file, int line) -> bool
+{
+    bool const differ = (a != b);
+    if (differ) {
+        print_eq_fail(ea, eb, a, b, file, line);
+    }
+    return !differ;
+}
+
+/// Whether @p a differs from @p b, each evaluated once by the caller; says so when they are equal.
+template <typename A, typename B>
+[[nodiscard]] inline auto holds_ne(char const* ea, char const* eb, A const& a, B const& b, char const* file, int line) -> bool
+{
+    bool const equal = (a == b);
+    if (equal) {
+        print_ne_fail(ea, eb, a, b, file, line);
+    }
+    return !equal;
+}
+
+}  // namespace statusbar::test::detail
+
 // The failure action used by every EXPECT_* macro. With exceptions it throws
 // (caught by the runner); under -fno-exceptions it records the failure and
 // returns from the (void) test function, so the framework needs no exceptions.
@@ -182,18 +208,18 @@ inline void print_ne_fail(char const* ea, char const* eb, A const&, B const&, ch
         }                                                                                                                          \
     } while (0)
 
+// EXPECT_EQ and EXPECT_NE evaluate each argument once, whether the comparison
+// holds or not, and compare while every temporary of both arguments lives.
 #define EXPECT_EQ(a, b)                                                                                                            \
     do {                                                                                                                           \
-        if ((a) != (b)) {                                                                                                          \
-            ::statusbar::test::detail::print_eq_fail(#a, #b, (a), (b), __FILE__, __LINE__);                                        \
+        if (!::statusbar::test::detail::holds_eq(#a, #b, (a), (b), __FILE__, __LINE__)) {                                          \
             STATUSBAR_TEST_FAIL();                                                                                                 \
         }                                                                                                                          \
     } while (0)
 
 #define EXPECT_NE(a, b)                                                                                                            \
     do {                                                                                                                           \
-        if ((a) == (b)) {                                                                                                          \
-            ::statusbar::test::detail::print_ne_fail(#a, #b, (a), (b), __FILE__, __LINE__);                                        \
+        if (!::statusbar::test::detail::holds_ne(#a, #b, (a), (b), __FILE__, __LINE__)) {                                          \
             STATUSBAR_TEST_FAIL();                                                                                                 \
         }                                                                                                                          \
     } while (0)

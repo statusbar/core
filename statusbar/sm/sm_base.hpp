@@ -78,6 +78,23 @@ consteval auto extract_name(std::string_view full) -> std::string_view
     return full;
 }
 
+/// The text of the template argument in a compiler's function signature:
+/// what follows "= " up to the end find_nttp_value_end() finds. Empty when
+/// the signature holds no such text.
+consteval auto nttp_value_text(std::string_view signature) -> std::string_view
+{
+    auto start = signature.find("= ");
+    if (start == std::string_view::npos) {
+        return {};
+    }
+    start += 2;
+    auto const end = find_nttp_value_end(signature, start);
+    if ((end == std::string_view::npos) || (end <= start)) {
+        return {};
+    }
+    return signature.substr(start, end - start);
+}
+
 /// A name's characters with a terminating NUL, copied at compile time.
 ///
 /// The *_impl functions below return a view into the compiler's whole
@@ -103,18 +120,12 @@ constexpr auto view_of(std::array<char, Size> const& chars) noexcept -> std::str
 /// Handles both Clang ("[... Value = Foo::Bar]") and GCC ("[... V = Foo::Bar; ...]") formats.
 template <auto Value>
 consteval auto enum_name_impl() -> std::string_view
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    std::string_view const name = std::source_location::current().function_name();
-    auto start = name.find("= ");
-    if (start == std::string_view::npos) {
+{
+    auto const text = nttp_value_text(std::source_location::current().function_name());
+    if (text.empty()) {
         return "UNKNOWN";
     }
-    start += 2;
-    auto end = find_nttp_value_end(name, start);
-    if ((end == std::string_view::npos) || (end <= start)) {
-        return "UNKNOWN";
-    }
-    return extract_name(name.substr(start, end - start));
+    return extract_name(text);
 }
 
 /// The characters of enum_name<Value>, held once for the program.
@@ -128,18 +139,12 @@ constexpr std::string_view enum_name = view_of(enum_name_chars<Value>);
 /// Implementation for type_name - extracts type name from source_location
 template <typename T>
 consteval auto type_name_impl() -> std::string_view
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    std::string_view const name = std::source_location::current().function_name();
-    auto start = name.find("= ");
-    if (start == std::string_view::npos) {
+{
+    auto const text = nttp_value_text(std::source_location::current().function_name());
+    if (text.empty()) {
         return "UNKNOWN";
     }
-    start += 2;
-    auto end = find_nttp_value_end(name, start);
-    if ((end == std::string_view::npos) || (end <= start)) {
-        return "UNKNOWN";
-    }
-    return extract_name(name.substr(start, end - start));
+    return extract_name(text);
 }
 
 /// The characters of type_name<T>, held once for the program.
@@ -153,19 +158,12 @@ constexpr std::string_view type_name = view_of(type_name_chars<T>);
 /// Implementation for function_name - extracts function pointer name from source_location
 template <auto FnPtr>
 consteval auto function_name_impl() -> std::string_view
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    std::string_view const name = std::source_location::current().function_name();
-    auto start = name.find("= ");
-    if (start == std::string_view::npos) {
+{
+    std::string_view full = nttp_value_text(std::source_location::current().function_name());
+    if (full.empty()) {
         return "";
     }
-    start += 2;
-    auto end = find_nttp_value_end(name, start);
-    if ((end == std::string_view::npos) || (end <= start)) {
-        return "";
-    }
-    std::string_view full = name.substr(start, end - start);
-    if ((!full.empty()) && (full[0] == '&')) {
+    if (full[0] == '&') {
         full = full.substr(1);
     }
     return extract_name(full);

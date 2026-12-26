@@ -206,100 +206,142 @@ consteval auto dsl_action(std::string_view name) -> DslActionEntry<typename Acti
     dsl_unknown_action_name();
 }
 
-/// Parse `FROM -> TO : EVENT [/ ACTION]` into the table.
-template <typename Def, typename Actions>
-consteval void dsl_parse_transition(TransitionTable<Def>& t, std::string_view line)
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    using Context = typename Def::Context;
-    using State = typename Def::State;
+/// Read an identifier that has to be there; a syntax error when it is not.
+consteval auto dsl_read_name(DslCursor& c) -> std::string_view
+{
+    auto const name = c.read_ident();
+    if (name.empty()) {
+        dsl_syntax_error();
+    }
+    return name;
+}
 
-    DslCursor c{.line = line};
-    auto const from_name = c.read_ident();
-    if (from_name.empty() || (!c.consume("->"))) {
+/// Consume a token that has to be there; a syntax error when it is not.
+consteval void dsl_expect(DslCursor& c, std::string_view token)
+{
+    if (!c.consume(token)) {
         dsl_syntax_error();
     }
-    auto const to_name = c.read_ident();
-    if (to_name.empty() || (!c.consume(":"))) {
-        dsl_syntax_error();
-    }
-    auto const event_name = c.read_ident();
-    if (event_name.empty()) {
-        dsl_syntax_error();
-    }
+}
 
-    Transition<Context, State> tr{};
-    tr.next_state = dsl_state_value<State>(to_name);
-    tr.valid = true;
-    if (c.consume("/")) {
-        auto const action_name = c.read_ident();
-        if (action_name.empty()) {
-            dsl_syntax_error();
-        }
-        auto const entry = dsl_action<Actions>(action_name);
-        tr.action = entry.fn;
-        tr.action_name = entry.name;
-    }
+/// A syntax error when anything but spaces is left on the line.
+consteval void dsl_expect_end(DslCursor& c)
+{
     if (!c.at_end()) {
         dsl_syntax_error();
     }
+}
 
-    auto const from = dsl_state_value<State>(from_name);
-    auto const event = dsl_event_value<typename Def::Event>(event_name);
+/// The three names of `FROM -> TO : EVENT`.
+struct DslTransitionNames
+{
+    std::string_view from;
+    std::string_view to;
+    std::string_view event;
+};
+
+/// Read `FROM -> TO : EVENT` from the cursor.
+consteval auto dsl_read_transition_names(DslCursor& c) -> DslTransitionNames
+{
+    auto const from = dsl_read_name(c);
+    dsl_expect(c, "->");
+    auto const to = dsl_read_name(c);
+    dsl_expect(c, ":");
+    auto const event = dsl_read_name(c);
+    return {.from = from, .to = to, .event = event};
+}
+
+/// Make the transition to the state named `to_name`, with the action of
+/// the optional `/ ACTION` that follows on the cursor.
+template <typename Def, typename Actions>
+consteval auto dsl_read_transition(DslCursor& c, std::string_view to_name) -> Transition<typename Def::Context, typename Def::State>
+{
+    Transition<typename Def::Context, typename Def::State> tr{};
+    tr.next_state = dsl_state_value<typename Def::State>(to_name);
+    tr.valid = true;
+    if (c.consume("/")) {
+        auto const entry = dsl_action<Actions>(dsl_read_name(c));
+        tr.action = entry.fn;
+        tr.action_name = entry.name;
+    }
+    return tr;
+}
+
+/// Put a transition in the table at the state and event that are named;
+/// an error when the table already holds one there.
+template <typename Def>
+consteval void dsl_add_transition(
+    TransitionTable<Def>& t, DslTransitionNames const& names, Transition<typename Def::Context, typename Def::State> const& tr)
+{
+    auto const from = dsl_state_value<typename Def::State>(names.from);
+    auto const event = dsl_event_value<typename Def::Event>(names.event);
     if (t.get(from, event).is_valid()) {
         dsl_duplicate_transition();
     }
     t.at(from, event) = tr;
 }
 
+/// Parse `FROM -> TO : EVENT [/ ACTION]` into the table.
+template <typename Def, typename Actions>
+consteval void dsl_parse_transition(TransitionTable<Def>& t, std::string_view line)
+{
+    DslCursor c{.line = line};
+    auto const names = dsl_read_transition_names(c);
+    auto const tr = dsl_read_transition<Def, Actions>(c, names.to);
+    dsl_expect_end(c);
+    dsl_add_transition(t, names, tr);
+}
+
+/// Read `state NAME {` from the cursor.
+/// @return NAME
+consteval auto dsl_read_state_name(DslCursor& c) -> std::string_view
+{
+    if (c.read_ident() != "state") {
+        dsl_syntax_error();
+    }
+    auto const state_name = dsl_read_name(c);
+    dsl_expect(c, "{");
+    return state_name;
+}
+
+/// Parse one `entry: FN` or `exit: FN` into a state's hook.
+template <typename Def, typename Actions>
+consteval void dsl_parse_state_hook(TransitionTable<Def>& t, typename Def::State state, DslCursor& c)
+{
+    auto const key = c.read_ident();
+    dsl_expect(c, ":");
+    auto const entry = dsl_action<Actions>(dsl_read_name(c));
+    if (key == "entry") {
+        if (t.get_entry_hook(state).is_set()) {
+            dsl_duplicate_hook();
+        }
+        t.on_entry(state) = StateHook<typename Def::Context>{.fn = entry.fn, .name = entry.name};
+    } else if (key == "exit") {
+        if (t.get_exit_hook(state).is_set()) {
+            dsl_duplicate_hook();
+        }
+        t.on_exit(state) = StateHook<typename Def::Context>{.fn = entry.fn, .name = entry.name};
+    } else {
+        dsl_syntax_error();
+    }
+}
+
 /// Parse `state NAME { entry: FN [, exit: FN] }` (either or both keys,
 /// either order) into the table's hook arrays.
 template <typename Def, typename Actions>
 consteval void dsl_parse_state_hooks(TransitionTable<Def>& t, std::string_view line)
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    using State = typename Def::State;
-
+{
     DslCursor c{.line = line};
-    if (c.read_ident() != "state") {
-        dsl_syntax_error();
-    }
-    auto const state_name = c.read_ident();
-    if (state_name.empty() || (!c.consume("{"))) {
-        dsl_syntax_error();
-    }
-    auto const state = dsl_state_value<State>(state_name);
-
+    auto const state = dsl_state_value<typename Def::State>(dsl_read_state_name(c));
     bool first = true;
-    while (!c.consume("}")) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    while (!c.consume("}")) {
         if ((!first) && (!c.consume(","))) {
             dsl_syntax_error();
         }
         first = false;
-        auto const key = c.read_ident();
-        if (!c.consume(":")) {
-            dsl_syntax_error();
-        }
-        auto const fn_name = c.read_ident();
-        if (fn_name.empty()) {
-            dsl_syntax_error();
-        }
-        auto const entry = dsl_action<Actions>(fn_name);
-        if (key == "entry") {
-            if (t.get_entry_hook(state).is_set()) {
-                dsl_duplicate_hook();
-            }
-            t.on_entry(state) = StateHook<typename Def::Context>{.fn = entry.fn, .name = entry.name};
-        } else if (key == "exit") {
-            if (t.get_exit_hook(state).is_set()) {
-                dsl_duplicate_hook();
-            }
-            t.on_exit(state) = StateHook<typename Def::Context>{.fn = entry.fn, .name = entry.name};
-        } else {
-            dsl_syntax_error();
-        }
+        dsl_parse_state_hook<Def, Actions>(t, state, c);
     }
-    if (!c.at_end()) {
-        dsl_syntax_error();
-    }
+    dsl_expect_end(c);
 }
 
 }  // namespace detail

@@ -680,6 +680,19 @@ TEST(sm_core, ignored_events_without_uct)
 // Core Partition Tests - Observer
 //
 
+static_assert(!transition_did_something(false, false, false), "a no-op self-loop is silent");
+static_assert(transition_did_something(true, false, false), "a state change is told");
+static_assert(transition_did_something(false, true, false), "an action is told");
+static_assert(transition_did_something(false, false, true), "a hook is told");
+
+TEST(sm_core, a_transition_did_something_when_the_state_an_action_or_a_hook_says_so)
+{
+    EXPECT_FALSE(transition_did_something(false, false, false));
+    EXPECT_TRUE(transition_did_something(true, false, false));
+    EXPECT_TRUE(transition_did_something(false, true, false));
+    EXPECT_TRUE(transition_did_something(false, false, true));
+}
+
 TEST(sm_core, observer_records_transitions)
 {
     using Obs = RecordingObserver<with_uct::Def>;
@@ -841,6 +854,24 @@ TEST(sm_dot, compile_time_generation)
 //
 // Markdown Generation Tests
 //
+
+TEST(sm_markdown, a_machine_with_hooks_gets_the_hooks_table_and_every_kind_of_cell)
+{
+    constexpr auto md = generate_markdown_table<with_hooks::Machine>();
+    EXPECT_EQ(
+        md.view(),
+        std::string_view{"| State | Entry | Exit |\n"
+                         "|-------|-------|------|\n"
+                         "| Idle | enter_idle() | - |\n"
+                         "| Running | enter_running() | exit_running() |\n"
+                         "\n"
+                         "| Event | Begin | Idle | Running |\n"
+                         "|-------|--------|--------|--------|\n"
+                         "| UCT | -> Idle | -x- | -x- |\n"
+                         "| Go | -x- | go_action()<br/>-> Running | -x- |\n"
+                         "| Stop | -x- | -x- | -> Idle |\n"
+                         "| Kick | -x- | -x- | -> Running |\n"});
+}
 
 TEST(sm_markdown, generates_valid_table)
 {

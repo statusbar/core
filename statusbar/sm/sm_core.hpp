@@ -205,6 +205,15 @@ struct NullObserver
     {}
 };
 
+/// Whether a transition that was taken did something an observer is told
+/// of: the state changed, an action ran, or a hook ran (self-transitions
+/// with an action or hooks still notify). Pure no-op self-loops stay silent.
+[[nodiscard]] constexpr auto transition_did_something(bool const state_changed, bool const action_ran, bool const hook_ran) noexcept
+    -> bool
+{
+    return state_changed || action_ran || hook_ran;
+}
+
 //
 // State Machine
 //
@@ -284,40 +293,57 @@ class StateMachine
 
   private:
     void process_one_event(Context& ctx, Event event, TimePoint event_time)
-    {  // NOLINT(statusbar-block-statements) a long block that waits for a split
+    {
         auto const& transition = Table.get(state_, event);
-        if (!transition.is_valid()) {
-            return;
+        if (transition.is_valid()) {
+            take_transition(ctx, event, transition, event_time);
         }
+    }
+
+    /// Take a valid transition out of the current state.
+    /// UML ordering: exit(old) -> transition action -> entry(new).
+    /// Self-transitions re-run both hooks (a diagram arrow looping back
+    /// into a state box re-executes the box on re-entry).
+    void take_transition(Context& ctx, Event event, Transition<Context, State> const& transition, TimePoint event_time)
+    {
         State const old_state = state_;
-        bool hooks_ran = false;
-        // UML ordering: exit(old) -> transition action -> entry(new).
-        // Self-transitions re-run both hooks (a diagram arrow looping back
-        // into a state box re-executes the box on re-entry).
-        if constexpr (has_hooks) {
-            auto const& exit_hook = Table.get_exit_hook(old_state);
-            if (exit_hook.is_set()) {
-                exit_hook.fn(ctx, event_time);
-                hooks_ran = true;
-            }
-        }
+        bool const exit_ran = run_exit_hook(ctx, event_time);
         if (transition.action != nullptr) {
             transition.action(ctx, event_time);
         }
         state_ = transition.next_state;
+        bool const entry_ran = run_entry_hook(ctx, event_time);
+        if (transition_did_something(old_state != state_, transition.action != nullptr, exit_ran || entry_ran)) {
+            observer_(old_state, event, transition.action_name, state_);
+        }
+    }
+
+    /// Run the exit hook of the current state, when it has one.
+    /// @return true when a hook ran
+    [[nodiscard]] auto run_exit_hook(Context& ctx, TimePoint event_time) -> bool
+    {
+        if constexpr (has_hooks) {
+            auto const& exit_hook = Table.get_exit_hook(state_);
+            if (exit_hook.is_set()) {
+                exit_hook.fn(ctx, event_time);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Run the entry hook of the current state, when it has one.
+    /// @return true when a hook ran
+    [[nodiscard]] auto run_entry_hook(Context& ctx, TimePoint event_time) -> bool
+    {
         if constexpr (has_hooks) {
             auto const& entry_hook = Table.get_entry_hook(state_);
             if (entry_hook.is_set()) {
                 entry_hook.fn(ctx, event_time);
-                hooks_ran = true;
+                return true;
             }
         }
-        // Notify observer when the transition did something: the state
-        // changed, an action ran, or a hook ran (self-transitions with an
-        // action or hooks still notify). Pure no-op self-loops stay silent.
-        if ((old_state != state_) || (transition.action != nullptr) || hooks_ran) {
-            observer_(old_state, event, transition.action_name, state_);
-        }
+        return false;
     }
 
     void process_uct_chain(Context& ctx, TimePoint event_time)

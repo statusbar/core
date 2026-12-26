@@ -562,56 +562,8 @@ class ArgumentSpecs
 
         auto& spec = specs_.back();
         spec.is_list = true;
-        spec.apply_binding =
-            [setter = std::forward<Func>(setter), name_str = std::string{name}](
-                toml::Table const& root) -> void {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-            // If the value is already an array (from TOML file), just use get_list directly
-            auto const* v = root.get_path(name_str);
-            if ((v != nullptr) && (v->as_array() != nullptr)) {
-                setter(toml::get_list<T>(root, name_str));
-                return;
-            }
-
-            // Otherwise, it's a CLI string that needs comma-splitting
-            if (v == nullptr) {
-                setter(std::vector<T>{});
-                return;
-            }
-            auto raw = v->as_string();
-            if (!raw.has_value()) {
-                // Non-string scalar (integer, float, bool) — treat as single-element list
-                setter(toml::get_list<T>(root, name_str));
-                return;
-            }
-            if (raw->empty()) {
-                setter(std::vector<T>{});
-                return;
-            }
-
-            // Split on commas and parse each element
-            toml::Array arr;
-            std::string_view remaining{*raw};
-            while (!remaining.empty()) {
-                auto pos = remaining.find(',');
-                std::string_view element;
-                if (pos == std::string_view::npos) {
-                    element = remaining;
-                    remaining = {};
-                } else {
-                    element = remaining.substr(0, pos);
-                    remaining = remaining.substr(pos + 1);
-                }
-                // Skip empty elements (trailing/double commas)
-                if (element.empty()) {
-                    continue;
-                }
-                arr.push_back(toml::parse_value_string(element));
-            }
-
-            // Store the parsed array back into a temporary table for get_list
-            toml::Table temp;
-            temp.set(name_str, toml::Value{std::move(arr)});
-            setter(toml::get_list<T>(temp, name_str));
+        spec.apply_binding = [setter = std::forward<Func>(setter), name_str = std::string{name}](toml::Table const& root) -> void {
+            setter(list_value<T>(root, name_str));
         };
     }
 
@@ -679,39 +631,10 @@ class ArgumentSpecs
     template <typename OutputIt>
     auto format_help_to(OutputIt out, std::string_view prefix = "  ") const -> OutputIt
     {
-        for (auto const& spec : specs_) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-            // First line: option name with type placeholder
-            out = std::format_to(out, "{}--{}", prefix, spec.name);
-
-            if (spec.type != ArgType::Flag) {
-                out = std::format_to(out, "={}", arg_type_placeholder(spec.type));
-                if (spec.is_list) {
-                    out = std::format_to(out, ",...");
-                }
-            }
-
-            out = std::format_to(out, " :\n");
-
-            // Second line: description indented 8 spaces
-            out = std::format_to(out, "        {}", spec.description);
-
-            if (!spec.default_value.empty()) {
-                out = std::format_to(out, " (default: {})", spec.default_value);
-            }
-
-            out = std::format_to(out, "\n");
-
-            // Show choices if present (also indented 8 spaces)
-            if ((spec.type == ArgType::Choice) && (!spec.choices.empty())) {
-                out = std::format_to(out, "        Valid values: ");
-                for (size_t i = 0; i < spec.choices.size(); ++i) {
-                    if (i > 0) {
-                        out = std::format_to(out, ", ");
-                    }
-                    out = std::format_to(out, "{}", spec.choices[i]);
-                }
-                out = std::format_to(out, "\n");
-            }
+        for (auto const& spec : specs_) {
+            out = format_help_name_line(out, prefix, spec);
+            out = format_help_description_line(out, spec);
+            out = format_help_choices_line(out, spec);
 
             // Blank line between options
             out = std::format_to(out, "\n");
@@ -720,6 +643,109 @@ class ArgumentSpecs
     }
 
   private:
+    /// Split a comma-separated string into an array, each element parsed by
+    /// toml::parse_value_string(). Empty elements (trailing or doubled
+    /// commas) are skipped.
+    /// @param remaining The comma-separated text
+    [[nodiscard]] static auto split_list(std::string_view remaining) -> toml::Array
+    {
+        toml::Array arr;
+        while (!remaining.empty()) {
+            auto pos = remaining.find(',');
+            std::string_view element;
+            if (pos == std::string_view::npos) {
+                element = remaining;
+                remaining = {};
+            } else {
+                element = remaining.substr(0, pos);
+                remaining = remaining.substr(pos + 1);
+            }
+            // Skip empty elements (trailing/double commas)
+            if (element.empty()) {
+                continue;
+            }
+            arr.push_back(toml::parse_value_string(element));
+        }
+        return arr;
+    }
+
+    /// Parse a comma-separated CLI string as a list of T. The parsed array
+    /// is stored in a temporary table so that get_list<T>() converts it.
+    /// @param raw The comma-separated text
+    /// @param name Argument name, used as the key in the temporary table
+    template <typename T>
+    [[nodiscard]] static auto list_from_string(std::string_view raw, std::string const& name) -> std::vector<T>
+    {
+        toml::Table temp;
+        temp.set(name, toml::Value{split_list(raw)});
+        return toml::get_list<T>(temp, name);
+    }
+
+    /// The list a list argument holds in the configuration. An array (from
+    /// a TOML file) and a non-string scalar (integer, float, bool; a
+    /// single-element list) go through get_list<T>(); a CLI string is split
+    /// on commas; a missing value or an empty string is an empty list.
+    /// @param root The parsed configuration table
+    /// @param name Argument name
+    template <typename T>
+    [[nodiscard]] static auto list_value(toml::Table const& root, std::string const& name) -> std::vector<T>
+    {
+        auto const* v = root.get_path(name);
+        if (v == nullptr) {
+            return {};
+        }
+        auto const raw = v->as_string();
+        if ((v->as_array() != nullptr) || (!raw.has_value())) {
+            return toml::get_list<T>(root, name);
+        }
+        return raw->empty() ? std::vector<T>{} : list_from_string<T>(*raw, name);
+    }
+
+    /// Format the first help line of an option: its name with the type
+    /// placeholder, as `--name=TYPE :`
+    template <typename OutputIt>
+    static auto format_help_name_line(OutputIt out, std::string_view prefix, ArgumentSpec const& spec) -> OutputIt
+    {
+        out = std::format_to(out, "{}--{}", prefix, spec.name);
+        if (spec.type != ArgType::Flag) {
+            out = std::format_to(out, "={}", arg_type_placeholder(spec.type));
+            if (spec.is_list) {
+                out = std::format_to(out, ",...");
+            }
+        }
+        return std::format_to(out, " :\n");
+    }
+
+    /// Format the second help line of an option: its description indented
+    /// 8 spaces, with the default value when there is one
+    template <typename OutputIt>
+    static auto format_help_description_line(OutputIt out, ArgumentSpec const& spec) -> OutputIt
+    {
+        out = std::format_to(out, "        {}", spec.description);
+        if (!spec.default_value.empty()) {
+            out = std::format_to(out, " (default: {})", spec.default_value);
+        }
+        return std::format_to(out, "\n");
+    }
+
+    /// Format the valid values of a Choice option, indented 8 spaces.
+    /// Writes nothing for any other option
+    template <typename OutputIt>
+    static auto format_help_choices_line(OutputIt out, ArgumentSpec const& spec) -> OutputIt
+    {
+        if ((spec.type == ArgType::Choice) && (!spec.choices.empty())) {
+            out = std::format_to(out, "        Valid values: ");
+            for (size_t i = 0; i < spec.choices.size(); ++i) {
+                if (i > 0) {
+                    out = std::format_to(out, ", ");
+                }
+                out = std::format_to(out, "{}", spec.choices[i]);
+            }
+            out = std::format_to(out, "\n");
+        }
+        return out;
+    }
+
     /// Generate bash completion code for a single argument's value
     template <typename OutputIt>
     static auto format_bash_value_completion(OutputIt out, ArgumentSpec const& spec) -> OutputIt

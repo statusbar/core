@@ -368,6 +368,23 @@ other_platform() {
     grep -Fxq "$path" "$list"
 }
 
+# Fill $TMP with the whole tree as the change holds it: the index for a staged
+# change, the tracked files of the working tree otherwise. Every include of a
+# file of this repository then resolves in the copy. A copy of the changed
+# files alone lets an unchanged header pull in the original of a changed one
+# by a relative include, beside the copy the translation unit pulled in
+# itself; the compiler then meets the same definitions twice and the file does
+# not parse. Outside a git repository nothing is copied here, and each checked
+# file is still copied on its own.
+copy_tree() {
+    if [ "$mode" = "staged" ]; then
+        git -C "$REPO" checkout-index --all --prefix="$TMP/"
+    else
+        (cd "$REPO" && git ls-files -z 2>/dev/null | tar --null -T - -cf - 2>/dev/null || true) |
+            tar -xf - -C "$TMP" 2>/dev/null || true
+    fi
+}
+
 # A file the gate could not check: says so, and fails only when strict.
 skipped() {
     echo "check-block-statements: NOT CHECKED: $1" >&2
@@ -380,12 +397,14 @@ fail=0
 fail_blocks=0
 fail_casts=0
 unchecked=0
+copy_tree
 for f in $files; do
     ranges=$(touched_ranges "$f")
     [ -n "$ranges" ] || continue
 
-    # The content under test lives in a copy of the tree, so a staged .cpp
-    # that includes a staged header sees the staged header.
+    # The content under test lives in the copy of the tree, so a staged .cpp
+    # that includes a staged header sees the staged header. Written again
+    # here for a file the copy does not hold: one git does not track yet.
     copy="$TMP/$f"
     mkdir -p "$(dirname "$copy")"
     content_of "$f" > "$copy"

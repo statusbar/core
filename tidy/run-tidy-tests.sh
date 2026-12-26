@@ -302,6 +302,38 @@ chmod +x "$TMP/no-cast-found-tidy"
 expect_cast_gate "a rule that lists and does not fire fails the gate" 1 "does not report a Status cast to void" \
     CLANG_TIDY_EXE="$TMP/no-cast-found-tidy" STATUSBAR_BLOCK_STATEMENTS_STRICT=0
 
+# A change to a header that an unchanged header includes by a relative path,
+# and to a source that includes both. The gate has to lint one copy of the
+# changed header, not its copy and its original side by side, which the
+# compiler refuses as the same definitions twice.
+TWICE="$TMP/repo-twice"
+mkdir -p "$TWICE/lib" "$TMP/twice-build"
+printf '#pragma once\nstruct A\n{\n    int v;\n};\n' > "$TWICE/lib/a.hpp"
+printf '#pragma once\n#include "a.hpp"\nstruct B\n{\n    A a;\n};\n' > "$TWICE/lib/b.hpp"
+printf '#include "lib/a.hpp"\n#include "lib/b.hpp"\nint f()\n{\n    return 0;\n}\n' > "$TWICE/main.cpp"
+cat > "$TMP/twice-build/compile_commands.json" <<EOF
+[{"directory": "$TWICE", "file": "$TWICE/main.cpp",
+  "arguments": ["clang++", "-std=c++23", "-c", "main.cpp"]}]
+EOF
+git_twice() {
+    git -C "$TWICE" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false "$@"
+}
+git_twice init -q
+git_twice add lib/a.hpp lib/b.hpp main.cpp
+git_twice commit -q --no-verify -m "three files"
+printf 'inline int g()\n{\n    return 1;\n}\n' >> "$TWICE/lib/a.hpp"
+printf 'int h()\n{\n    return g();\n}\n' >> "$TWICE/main.cpp"
+# The gate's exit status and whole output, strict, for the arguments given.
+twice_gate() {
+    rc=0
+    out=$(cd "$TWICE" && env STATUSBAR_BUILD_DIR="$TMP/twice-build" STATUSBAR_TIDY_PLUGIN="$PLUGIN" \
+        CLANG_TIDY_EXE="$CLANG_TIDY" STATUSBAR_BLOCK_STATEMENTS_STRICT=1 "$GATE" "$@" 2>&1) || rc=$?
+    printf 'exit %s %s' "$rc" "$out"
+}
+expect "since a ref, a header included by two paths is linted once" "exit 0 " "$(twice_gate --since HEAD)"
+git_twice add lib/a.hpp main.cpp
+expect "staged, the same" "exit 0 " "$(twice_gate)"
+
 # ---- statusbar-explicit-parentheses ------------------------------------------
 # The fixture is a .cc for the reason the cast fixtures are: the gate reads
 # *.cpp, *.hpp and *.h of a change.

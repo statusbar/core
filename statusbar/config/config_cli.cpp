@@ -193,14 +193,25 @@ auto cli_arg_key(std::string_view arg) -> std::string_view
     return {};
 }
 
+// True when the token after argv[i] is the value of the option at argv[i]
+// and not another option: it does not start with '-', or it is a negative
+// number.
+auto next_token_is_value(int argc, char* argv[], int i) -> bool
+{
+    if ((i + 1) >= argc) {
+        return false;
+    }
+    std::string_view const next{argv[i + 1]};
+    return (!next.starts_with("-")) || ((next.size() > 1) && (std::isdigit(static_cast<unsigned char>(next[1])) != 0));
+}
+
 // Second pass: every --key / -k seen in argv must be either a spec or
 // one of the wrapper-owned names. Unknown keys are a hard error.
 auto validate_cli_args(int argc, char* argv[], args::ArgumentSpecs const& specs) -> Status
 {
     std::vector<std::string> unknown_cli_args;
-    for (int i = 1; i < argc; ++i) {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-        std::string_view const raw{argv[i]};
-        auto const arg = cli_arg_key(raw);
+    for (int i = 1; i < argc; ++i) {
+        auto const arg = cli_arg_key(argv[i]);
         if (arg.empty()) {
             continue;  // Not an option
         }
@@ -215,11 +226,8 @@ auto validate_cli_args(int argc, char* argv[], args::ArgumentSpecs const& specs)
 
         // --key value (not --key=value): skip the following value token so
         // we don't misread it as another option.
-        if ((eq == std::string_view::npos) && ((i + 1) < argc)) {
-            std::string_view const next{argv[i + 1]};
-            if ((!next.starts_with("-")) || ((next.size() > 1) && (std::isdigit(static_cast<unsigned char>(next[1])) != 0))) {
-                ++i;
-            }
+        if ((eq == std::string_view::npos) && next_token_is_value(argc, argv, i)) {
+            ++i;
         }
     }
 

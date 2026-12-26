@@ -412,17 +412,9 @@ namespace {
     return nullptr;
 }
 
-void emit_description_comment(std::ostream& out, std::string_view full_key, args::ArgumentSpecs const* specs)
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    if (specs == nullptr) {
-        return;
-    }
-    auto const* spec = find_spec_by_name(*specs, full_key);
-    if ((spec == nullptr) || spec->description.empty()) {
-        return;
-    }
-    out << '\n';
-    std::string_view const desc{spec->description};
+// Write each line of a description as its own "# " comment line.
+void emit_comment_lines(std::ostream& out, std::string_view desc)
+{
     size_t start = 0;
     while (start <= desc.size()) {
         size_t const end = desc.find('\n', start);
@@ -433,13 +425,33 @@ void emit_description_comment(std::ostream& out, std::string_view full_key, args
         }
         start = end + 1;
     }
-    if ((spec->type == args::ArgType::Choice) && (!spec->choices.empty())) {
+}
+
+// Write the valid values of a Choice option as one comment line; nothing
+// for any other option.
+void emit_choices_comment(std::ostream& out, args::ArgumentSpec const& spec)
+{
+    if ((spec.type == args::ArgType::Choice) && (!spec.choices.empty())) {
         out << "# (choices:";
-        for (size_t i = 0; i < spec->choices.size(); ++i) {
-            out << (i == 0 ? " " : ", ") << spec->choices[i];
+        for (size_t i = 0; i < spec.choices.size(); ++i) {
+            out << (i == 0 ? " " : ", ") << spec.choices[i];
         }
         out << ")\n";
     }
+}
+
+void emit_description_comment(std::ostream& out, std::string_view full_key, args::ArgumentSpecs const* specs)
+{
+    if (specs == nullptr) {
+        return;
+    }
+    auto const* spec = find_spec_by_name(*specs, full_key);
+    if ((spec == nullptr) || spec->description.empty()) {
+        return;
+    }
+    out << '\n';
+    emit_comment_lines(out, spec->description);
+    emit_choices_comment(out, *spec);
 }
 
 }  // namespace

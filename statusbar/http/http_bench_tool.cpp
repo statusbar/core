@@ -31,6 +31,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <print>
 #include <span>
 #include <string>
@@ -196,84 +197,83 @@ constexpr std::string_view GET_REQUEST = "GET /index.html HTTP/1.1\r\nHost: benc
 constexpr std::string_view ECHO_REQUEST = "POST /echo HTTP/1.1\r\nHost: bench\r\nContent-Length: 512\r\n\r\n";
 constexpr int PIPELINE_DEPTH = 8;
 
-auto bench_throughput(bool check) -> bool
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    std::println("=== Loopback throughput (single thread: client + server) ===\n");
+/// The three measurements of the loopback benchmark. `pipelined` counts
+/// batches of PIPELINE_DEPTH requests.
+struct ThroughputStats
+{
+    Throughput get;
+    Throughput echo;
+    Throughput pipelined;
+};
 
-    Site site;
-    auto loaded = StaticManifest::load((site.dir / "manifest.toml").string());
-    if (!loaded) {
-        std::println("FAILED: manifest load");
-        return false;
-    }
-    StaticManifest const manifest = std::move(*loaded);
+auto measure_get(HttpServer& server, int client_fd, size_t expect) -> Throughput
+{
+    auto const stats = bench_exchange(server, client_fd, GET_REQUEST, expect, 5000);
+    std::println("static GET (1KiB mmap):   {:>10.0f} req/s   {:>8.2f} us/req", stats.requests_per_s, stats.us_per_request);
+    return stats;
+}
 
-    HttpLimits limits;
-    EchoHandler echo;
-    HttpServer server{net::SocketAddress::ipv4_loopback(0), limits, &manifest};
-    if ((!server.valid()) || (!server.add_route(HttpMethod::post, "/echo", echo))) {
-        std::println("FAILED: server setup");
-        return false;
-    }
-    auto addr = server.local_addr();
-    if (!addr.has_value()) {
-        std::println("FAILED: local_addr");
-        return false;
-    }
-    Client client{*addr};
-    if (client.fd < 0) {
-        std::println("FAILED: connect");
-        return false;
-    }
+auto measure_echo(HttpServer& server, int client_fd, std::string_view request, size_t expect) -> Throughput
+{
+    auto const stats = bench_exchange(server, client_fd, request, expect, 5000);
+    std::println("buffered POST echo (512B):{:>10.0f} req/s   {:>8.2f} us/req", stats.requests_per_s, stats.us_per_request);
+    return stats;
+}
 
-    std::string const echo_request = std::string{ECHO_REQUEST} + std::string(512, 'b');
-
-    // Warm-up exchanges double as response-size probes: responses are
-    // deterministic, so later exchanges wait for exactly this many bytes.
-    auto const get_expect = exchange(server, client.fd, GET_REQUEST, SIZE_MAX);
-    auto const echo_expect = exchange(server, client.fd, echo_request, SIZE_MAX);
-    if ((get_expect == 0) || (echo_expect == 0)) {
-        std::println("FAILED: warm-up probe");
-        return false;
-    }
-
-    auto const get_stats = bench_exchange(server, client.fd, GET_REQUEST, get_expect, 5000);
-    std::println("static GET (1KiB mmap):   {:>10.0f} req/s   {:>8.2f} us/req", get_stats.requests_per_s, get_stats.us_per_request);
-
-    auto const echo_stats = bench_exchange(server, client.fd, echo_request, echo_expect, 5000);
-    std::println(
-        "buffered POST echo (512B):{:>10.0f} req/s   {:>8.2f} us/req", echo_stats.requests_per_s, echo_stats.us_per_request);
-
+auto measure_pipelined(HttpServer& server, int client_fd, size_t get_expect) -> Throughput
+{
     std::string pipelined;
     for (int i = 0; i < PIPELINE_DEPTH; ++i) {
         pipelined += GET_REQUEST;
     }
-    auto const batch_stats = bench_exchange(server, client.fd, pipelined, get_expect * PIPELINE_DEPTH, 5000 / PIPELINE_DEPTH);
+    auto const stats = bench_exchange(server, client_fd, pipelined, get_expect * PIPELINE_DEPTH, 5000 / PIPELINE_DEPTH);
     std::println(
         "pipelined GET x{}:         {:>10.0f} req/s   {:>8.2f} us/req",
         PIPELINE_DEPTH,
-        batch_stats.requests_per_s * PIPELINE_DEPTH,
-        batch_stats.us_per_request / PIPELINE_DEPTH);
+        stats.requests_per_s * PIPELINE_DEPTH,
+        stats.us_per_request / PIPELINE_DEPTH);
     std::println("");
+    return stats;
+}
 
-    if (!check) {
-        return true;
+/// Probe the response sizes, then take the three measurements. Nothing
+/// when a probe fails.
+auto measure_throughput(HttpServer& server, int client_fd) -> std::optional<ThroughputStats>
+{
+    std::string const echo_request = std::string{ECHO_REQUEST} + std::string(512, 'b');
+    // Warm-up exchanges double as response-size probes: responses are
+    // deterministic, so later exchanges wait for exactly this many bytes.
+    auto const get_expect = exchange(server, client_fd, GET_REQUEST, SIZE_MAX);
+    auto const echo_expect = exchange(server, client_fd, echo_request, SIZE_MAX);
+    if ((get_expect == 0) || (echo_expect == 0)) {
+        std::println("FAILED: warm-up probe");
+        return std::nullopt;
     }
+    return ThroughputStats{
+        .get = measure_get(server, client_fd, get_expect),
+        .echo = measure_echo(server, client_fd, echo_request, echo_expect),
+        .pipelined = measure_pipelined(server, client_fd, get_expect),
+    };
+}
+
+/// Hold the measurements against their floors.
+auto check_floors([[maybe_unused]] ThroughputStats const& stats) -> bool
+{
 #ifdef NDEBUG
     // Generous floors — observed numbers are far above these; only a
     // structural regression (accidental blocking, quadratic scan, lost
     // pipelining) should trip them.
     bool ok = true;
-    if (get_stats.requests_per_s < 2000.0) {
-        std::println("CHECK FAILED: static GET {:.0f} req/s < 2000", get_stats.requests_per_s);
+    if (stats.get.requests_per_s < 2000.0) {
+        std::println("CHECK FAILED: static GET {:.0f} req/s < 2000", stats.get.requests_per_s);
         ok = false;
     }
-    if (echo_stats.requests_per_s < 1000.0) {
-        std::println("CHECK FAILED: POST echo {:.0f} req/s < 1000", echo_stats.requests_per_s);
+    if (stats.echo.requests_per_s < 1000.0) {
+        std::println("CHECK FAILED: POST echo {:.0f} req/s < 1000", stats.echo.requests_per_s);
         ok = false;
     }
-    if (batch_stats.requests_per_s * PIPELINE_DEPTH < 2000.0) {
-        std::println("CHECK FAILED: pipelined GET {:.0f} req/s < 2000", batch_stats.requests_per_s * PIPELINE_DEPTH);
+    if ((stats.pipelined.requests_per_s * PIPELINE_DEPTH) < 2000.0) {
+        std::println("CHECK FAILED: pipelined GET {:.0f} req/s < 2000", stats.pipelined.requests_per_s * PIPELINE_DEPTH);
         ok = false;
     }
     if (ok) {
@@ -284,6 +284,61 @@ auto bench_throughput(bool check) -> bool
     std::println("CHECK SKIPPED (non-optimized build)");
     return true;
 #endif
+}
+
+/// Whether the benchmark passed: it measured, and met the floors when
+/// they were asked for.
+auto passed(std::optional<ThroughputStats> const& stats, bool check) -> bool
+{
+    if (!stats) {
+        return false;
+    }
+    if (!check) {
+        return true;
+    }
+    return check_floors(*stats);
+}
+
+/// Connect a client to the server and run the benchmark over it.
+auto bench_with_server(HttpServer& server, bool check) -> bool
+{
+    auto addr = server.local_addr();
+    if (!addr.has_value()) {
+        std::println("FAILED: local_addr");
+        return false;
+    }
+    Client client{*addr};
+    if (client.fd < 0) {
+        std::println("FAILED: connect");
+        return false;
+    }
+    return passed(measure_throughput(server, client.fd), check);
+}
+
+/// Serve the manifest and an echo route on a loopback port and run the
+/// benchmark against that server.
+auto bench_with_manifest(StaticManifest const& manifest, bool check) -> bool
+{
+    HttpLimits limits;
+    EchoHandler echo;
+    HttpServer server{net::SocketAddress::ipv4_loopback(0), limits, &manifest};
+    if ((!server.valid()) || (!server.add_route(HttpMethod::post, "/echo", echo))) {
+        std::println("FAILED: server setup");
+        return false;
+    }
+    return bench_with_server(server, check);
+}
+
+auto bench_throughput(bool check) -> bool
+{
+    std::println("=== Loopback throughput (single thread: client + server) ===\n");
+    Site site;
+    auto loaded = StaticManifest::load((site.dir / "manifest.toml").string());
+    if (!loaded) {
+        std::println("FAILED: manifest load");
+        return false;
+    }
+    return bench_with_manifest(*loaded, check);
 }
 
 }  // namespace

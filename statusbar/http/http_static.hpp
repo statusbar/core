@@ -35,6 +35,10 @@
 #include <string_view>
 #include <vector>
 
+namespace statusbar::toml {
+class Table;
+}  // namespace statusbar::toml
+
 namespace statusbar::http {
 
 struct StaticRoute
@@ -76,6 +80,11 @@ class StaticManifest
   private:
     StaticManifest() = default;
     void release() noexcept;
+    [[nodiscard]] auto add_routes_of(toml::Table const& root, std::string const& manifest_path) -> Status;
+    [[nodiscard]] auto add_file(StaticRoute route, std::string const& path, bool stream) -> Status;
+    void add_route(StaticRoute route, FileDescriptor fd, bool stream);
+    [[nodiscard]] auto map_file(StaticRoute& route, int fd) -> bool;
+    [[nodiscard]] auto sort_routes() -> Status;
 
     std::vector<StaticRoute> routes_;             ///< sorted by uri
     std::vector<FileDescriptor> kept_fds_;        ///< pread sources

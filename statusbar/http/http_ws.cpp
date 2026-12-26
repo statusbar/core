@@ -5,17 +5,11 @@
 
 namespace statusbar::http {
 
-auto ws_parse_frame_header(std::span<uint8_t const> bytes, WsFrameHeader& out) noexcept -> WsParse
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    if (bytes.size() < 2) {
-        return WsParse::need_more;
-    }
-    uint8_t const b0 = bytes[0];
-    uint8_t const b1 = bytes[1];
-    if ((b0 & 0x70U) != 0) {
-        return WsParse::protocol_error;  // RSV bits without a negotiated extension
-    }
-    auto const opcode = WsOpcode(b0 & 0x0FU);
+namespace {
+
+/// Whether an opcode is one RFC 6455 defines.
+[[nodiscard]] auto is_defined_opcode(WsOpcode opcode) noexcept -> bool
+{
     switch (opcode) {
         case WsOpcode::continuation:
         case WsOpcode::text:
@@ -23,48 +17,97 @@ auto ws_parse_frame_header(std::span<uint8_t const> bytes, WsFrameHeader& out) n
         case WsOpcode::close:
         case WsOpcode::ping:
         case WsOpcode::pong:
-            break;
+            return true;
         default:
-            return WsParse::protocol_error;
+            return false;
+    }
+}
+
+/// Read the first two bytes of a frame header: FIN, the opcode and the
+/// mask flag. A protocol error for RSV bits without a negotiated
+/// extension, or for an opcode nobody defined.
+[[nodiscard]] auto read_flags_and_opcode(uint8_t b0, uint8_t b1, WsFrameHeader& out) noexcept -> WsParse
+{
+    auto const opcode = WsOpcode(b0 & 0x0FU);
+    if (((b0 & 0x70U) != 0) || (!is_defined_opcode(opcode))) {
+        return WsParse::protocol_error;
     }
     out.fin = (b0 & 0x80U) != 0;
     out.opcode = opcode;
     out.masked = (b1 & 0x80U) != 0;
+    return WsParse::ok;
+}
 
-    uint64_t len = b1 & 0x7FU;
-    size_t at = 2;
-    if (len == 126) {
-        if (bytes.size() < (at + 2)) {
+/// A frame's payload length, and the offset in the header just past the
+/// bytes that gave it.
+struct PayloadLength
+{
+    uint64_t len{0};
+    size_t at{2};
+};
+
+/// Read the payload length: the 7 bits of the second byte, or the 16 or
+/// 64 bits that follow it.
+[[nodiscard]] auto read_payload_length(std::span<uint8_t const> bytes, PayloadLength& length) noexcept -> WsParse
+{
+    length.len = bytes[1] & 0x7FU;
+    if (length.len == 126) {
+        if (bytes.size() < (length.at + 2)) {
             return WsParse::need_more;
         }
-        len = (uint64_t(bytes[at]) << 8) | uint64_t(bytes[at + 1]);
-        at += 2;
-    } else if (len == 127) {
-        if (bytes.size() < (at + 8)) {
+        length.len = (uint64_t(bytes[length.at]) << 8) | uint64_t(bytes[length.at + 1]);
+        length.at += 2;
+    } else if (length.len == 127) {
+        if (bytes.size() < (length.at + 8)) {
             return WsParse::need_more;
         }
-        len = 0;
+        length.len = 0;
         for (int i = 0; i < 8; ++i) {
-            len = (len << 8) | uint64_t(bytes[at + size_t(i)]);
+            length.len = (length.len << 8) | uint64_t(bytes[length.at + size_t(i)]);
         }
-        if ((len >> 63) != 0) {
+        if ((length.len >> 63) != 0) {
             return WsParse::protocol_error;  // top bit must be zero
         }
-        at += 8;
+        length.at += 8;
     }
-    if (ws_is_control(opcode) && ((!out.fin) || (len > 125))) {
-        return WsParse::protocol_error;  // control frames: short, unfragmented
-    }
+    return WsParse::ok;
+}
+
+/// Read the masking key of a masked frame, then give the header its
+/// payload length and its own length.
+[[nodiscard]] auto read_mask_and_finish(std::span<uint8_t const> bytes, PayloadLength length, WsFrameHeader& out) noexcept
+    -> WsParse
+{
     if (out.masked) {
-        if (bytes.size() < (at + 4)) {
+        if (bytes.size() < (length.at + 4)) {
             return WsParse::need_more;
         }
-        out.mask = {bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]};
-        at += 4;
+        out.mask = {bytes[length.at], bytes[length.at + 1], bytes[length.at + 2], bytes[length.at + 3]};
+        length.at += 4;
     }
-    out.payload_len = len;
-    out.header_len = at;
+    out.payload_len = length.len;
+    out.header_len = length.at;
     return WsParse::ok;
+}
+
+}  // namespace
+
+auto ws_parse_frame_header(std::span<uint8_t const> bytes, WsFrameHeader& out) noexcept -> WsParse
+{
+    if (bytes.size() < 2) {
+        return WsParse::need_more;
+    }
+    if (auto const read = read_flags_and_opcode(bytes[0], bytes[1], out); read != WsParse::ok) {
+        return read;
+    }
+    PayloadLength length{};
+    if (auto const read = read_payload_length(bytes, length); read != WsParse::ok) {
+        return read;
+    }
+    if (ws_is_control(out.opcode) && ((!out.fin) || (length.len > 125))) {
+        return WsParse::protocol_error;  // control frames: short, unfragmented
+    }
+    return read_mask_and_finish(bytes, length, out);
 }
 
 void ws_unmask(std::span<uint8_t> payload, std::array<uint8_t, 4> const& mask, uint64_t offset) noexcept

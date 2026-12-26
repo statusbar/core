@@ -110,6 +110,29 @@ void sha1_of_key_and_guid(std::string_view const client_key, std::span<uint8_t, 
     sha1(std::span<uint8_t const>{material}.first(key.size() + WS_GUID.size()), digest);
 }
 
+constexpr char BASE64_ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Encode the one or two bytes left after the last whole group of three,
+/// with the padding that fills their group of four characters.
+/// @return the characters written: 4, or 0 when no byte was left
+[[nodiscard]] auto base64_encode_rest(std::span<uint8_t const> rest, std::span<char> out) noexcept -> size_t
+{
+    if (rest.size() == 1) {
+        uint32_t const v = uint32_t(rest[0]) << 16;
+        out[0] = BASE64_ALPHABET[(v >> 18) & 63];
+        out[1] = BASE64_ALPHABET[(v >> 12) & 63];
+        out[2] = '=';
+        out[3] = '=';
+    } else if (rest.size() == 2) {
+        uint32_t const v = (uint32_t(rest[0]) << 16) | (uint32_t(rest[1]) << 8);
+        out[0] = BASE64_ALPHABET[(v >> 18) & 63];
+        out[1] = BASE64_ALPHABET[(v >> 12) & 63];
+        out[2] = BASE64_ALPHABET[(v >> 6) & 63];
+        out[3] = '=';
+    }
+    return rest.empty() ? 0 : 4;
+}
+
 }  // namespace
 
 void sha1(std::span<uint8_t const> input, std::span<uint8_t, 20> digest) noexcept
@@ -125,8 +148,7 @@ void sha1(std::span<uint8_t const> input, std::span<uint8_t, 20> digest) noexcep
 }
 
 auto base64_encode(std::span<uint8_t const> input, std::span<char> out) noexcept -> size_t
-{  // NOLINT(statusbar-block-statements) a long block that waits for a split
-    static constexpr char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+{
     size_t const encoded = 4 * ((input.size() + 2) / 3);
     if (out.size() < encoded) {
         return 0;
@@ -135,25 +157,12 @@ auto base64_encode(std::span<uint8_t const> input, std::span<char> out) noexcept
     size_t i = 0;
     for (; (i + 3) <= input.size(); i += 3) {
         uint32_t const v = (uint32_t(input[i]) << 16) | (uint32_t(input[i + 1]) << 8) | uint32_t(input[i + 2]);
-        out[o++] = ALPHABET[(v >> 18) & 63];
-        out[o++] = ALPHABET[(v >> 12) & 63];
-        out[o++] = ALPHABET[(v >> 6) & 63];
-        out[o++] = ALPHABET[v & 63];
+        out[o++] = BASE64_ALPHABET[(v >> 18) & 63];
+        out[o++] = BASE64_ALPHABET[(v >> 12) & 63];
+        out[o++] = BASE64_ALPHABET[(v >> 6) & 63];
+        out[o++] = BASE64_ALPHABET[v & 63];
     }
-    if ((i + 1) == input.size()) {
-        uint32_t const v = uint32_t(input[i]) << 16;
-        out[o++] = ALPHABET[(v >> 18) & 63];
-        out[o++] = ALPHABET[(v >> 12) & 63];
-        out[o++] = '=';
-        out[o++] = '=';
-    } else if ((i + 2) == input.size()) {
-        uint32_t const v = (uint32_t(input[i]) << 16) | (uint32_t(input[i + 1]) << 8);
-        out[o++] = ALPHABET[(v >> 18) & 63];
-        out[o++] = ALPHABET[(v >> 12) & 63];
-        out[o++] = ALPHABET[(v >> 6) & 63];
-        out[o++] = '=';
-    }
-    return o;
+    return o + base64_encode_rest(input.subspan(i), out.subspan(o));
 }
 
 auto ws_accept_key(std::string_view client_key) noexcept -> WsAcceptKey

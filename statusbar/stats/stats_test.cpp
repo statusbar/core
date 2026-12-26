@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -359,6 +360,59 @@ TEST(stats_atomic_histogram, underflow_routed)
     auto snap = h.snapshot();
     EXPECT_EQ(snap.underflow, int64_t{1});
     EXPECT_EQ(snap.overflow, int64_t{0});
+}
+
+TEST(stats_atomic_histogram, format_to_draws_a_row_for_each_displayed_bin)
+{
+    AtomicHistogram<8> h;
+    h.configure(AtomicHistogramConfig{.low_ns = 0, .high_ns = 4000, .bin_width_ns = 1000});
+    h.update(-1);    // underflow
+    h.update(2500);  // bin 2
+    h.update(2600);  // bin 2
+    h.update(9000);  // overflow
+    std::string out;
+    h.snapshot().format_to(std::back_inserter(out), 4);
+    EXPECT_EQ(
+        out,
+        std::string{"  <       +0 ns: |##  |      1 ( 25.0%)\n"
+                    "     +1000 ns: |    |      0 (  0.0%)\n"
+                    "     +2000 ns: |####|      2 ( 50.0%)\n"
+                    "     +3000 ns: |    |      0 (  0.0%)\n"
+                    "  >=   +4000 ns: |##  |      1 ( 25.0%)\n"});
+}
+
+TEST(stats_atomic_histogram, a_bin_is_displayed_when_it_or_a_bin_beside_it_has_samples)
+{
+    AtomicHistogram<8>::Snapshot snap;
+    snap.num_bins = 5;
+    snap.bins[2] = 1;
+    EXPECT_FALSE(snap.is_bin_displayed(0));
+    EXPECT_TRUE(snap.is_bin_displayed(1));
+    EXPECT_TRUE(snap.is_bin_displayed(2));
+    EXPECT_TRUE(snap.is_bin_displayed(3));
+    EXPECT_FALSE(snap.is_bin_displayed(4));
+
+    // Storage past num_bins is not a bin: it shows no bin beside it.
+    snap.bins[5] = 1;
+    EXPECT_FALSE(snap.is_bin_displayed(4));
+
+    // The first bin has no bin below it to consult.
+    snap.bins[0] = 1;
+    EXPECT_TRUE(snap.is_bin_displayed(0));
+}
+
+TEST(stats_atomic_histogram, format_to_says_when_there_is_nothing_to_draw)
+{
+    AtomicHistogram<8> unconfigured;
+    std::string out;
+    unconfigured.snapshot().format_to(std::back_inserter(out));
+    EXPECT_EQ(out, std::string{"  (histogram not configured)\n"});
+
+    AtomicHistogram<8> empty;
+    empty.configure(AtomicHistogramConfig{.low_ns = 0, .high_ns = 4000, .bin_width_ns = 1000});
+    out.clear();
+    empty.snapshot().format_to(std::back_inserter(out));
+    EXPECT_EQ(out, std::string{"  (no samples)\n"});
 }
 
 // ---------------------------------------------------------------------------

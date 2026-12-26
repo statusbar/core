@@ -110,69 +110,119 @@ class AtomicHistogram : public AtomicHistogramBase
             return bin_low(bin_index) + config.bin_width_ns;
         }
 
-        /// Format histogram as ASCII bar chart.
-        template <typename OutputIt>
-        auto format_to(OutputIt out, int const bar_width = 40) const -> OutputIt
-        {  // NOLINT(statusbar-block-statements) a long block that waits for a split
-            if (num_bins == 0) {
-                return std::format_to(out, "  (histogram not configured)\n");
-            }
-
-            int64_t const total = total_count();
-            if (total == 0) {
-                return std::format_to(out, "  (no samples)\n");
-            }
-
-            int64_t max_count = underflow;
-            max_count = std::max(max_count, overflow);
+        /// The largest count of any bin, the underflow and overflow bins
+        /// included: the count that fills a whole bar.
+        [[nodiscard]] auto max_count() const noexcept -> int64_t
+        {
+            int64_t largest = underflow;
+            largest = std::max(largest, overflow);
             for (size_t i = 0; i < num_bins; ++i) {
-                max_count = std::max(max_count, bins[i]);
+                largest = std::max(largest, bins[i]);
             }
+            return largest;
+        }
 
-            auto format_bar = [&](int64_t const count) -> std::string {
+        /// Whether a bin has a row in the bar chart: it holds samples, or a
+        /// bin beside it does.
+        [[nodiscard]] auto is_bin_displayed(size_t const bin_index) const noexcept -> bool
+        {
+            return (bins[bin_index] > 0) || ((bin_index > 0) && (bins[bin_index - 1] > 0)) ||
+                (((bin_index + 1) < num_bins) && (bins[bin_index + 1] > 0));
+        }
+
+        /// What a count is drawn against in the bar chart.
+        struct BarScale
+        {
+            int64_t total = 0;      ///< The count of all samples.
+            int64_t max_count = 0;  ///< The count that fills a whole bar.
+            int bar_width = 0;      ///< The width of a whole bar in characters.
+
+            /// The bar for a count: '#' for its share of max_count, padded
+            /// with spaces to bar_width.
+            [[nodiscard]] auto bar(int64_t const count) const -> std::string
+            {
                 if (max_count == 0) {
                     return std::string(bar_width, ' ');
                 }
                 int const filled = static_cast<int>((count * bar_width) / max_count);
                 return std::string(filled, '#') + std::string(bar_width - filled, ' ');
-            };
+            }
 
-            auto format_percent = [&](int64_t const count) -> double {
+            /// A count as a percentage of all samples.
+            [[nodiscard]] auto percent(int64_t const count) const noexcept -> double
+            {
                 return (total > 0) ? (100.0 * static_cast<double>(count) / static_cast<double>(total)) : 0.0;
-            };
+            }
+        };
 
+        /// Format histogram as ASCII bar chart.
+        template <typename OutputIt>
+        auto format_to(OutputIt out, int const bar_width = 40) const -> OutputIt
+        {
+            if (num_bins == 0) {
+                return std::format_to(out, "  (histogram not configured)\n");
+            }
+            int64_t const total = total_count();
+            if (total == 0) {
+                return std::format_to(out, "  (no samples)\n");
+            }
+            return format_rows_to(out, BarScale{.total = total, .max_count = max_count(), .bar_width = bar_width});
+        }
+
+        /// Format the rows of the bar chart: the underflow row, the bins
+        /// that are displayed, then the overflow row.
+        template <typename OutputIt>
+        auto format_rows_to(OutputIt out, BarScale const& scale) const -> OutputIt
+        {
+            out = format_underflow_to(out, scale);
+            for (size_t i = 0; i < num_bins; ++i) {
+                out = format_bin_to(out, i, scale);
+            }
+            return format_overflow_to(out, scale);
+        }
+
+        /// Format the row of the samples below the range, when there are any.
+        template <typename OutputIt>
+        auto format_underflow_to(OutputIt out, BarScale const& scale) const -> OutputIt
+        {
             if (underflow > 0) {
                 out = std::format_to(
                     out,
                     "  < {:+8} ns: |{}| {:6} ({:5.1f}%)\n",
                     config.low_ns,
-                    format_bar(underflow),
+                    scale.bar(underflow),
                     underflow,
-                    format_percent(underflow));
+                    scale.percent(underflow));
             }
+            return out;
+        }
 
-            for (size_t i = 0; i < num_bins; ++i) {
-                int64_t const low = bin_low(i);
-                int64_t const count = bins[i];
-                auto should_display_bin = [&](size_t idx, int64_t cnt) -> bool {
-                    return (cnt > 0) || ((idx > 0) && (bins[idx - 1] > 0)) || (((idx + 1) < num_bins) && (bins[idx + 1] > 0));
-                };
-                if (should_display_bin(i, count)) {
-                    out = std::format_to(
-                        out, "  {:+8} ns: |{}| {:6} ({:5.1f}%)\n", low, format_bar(count), count, format_percent(count));
-                }
+        /// Format the row of one bin, when the bin is displayed.
+        template <typename OutputIt>
+        auto format_bin_to(OutputIt out, size_t const bin_index, BarScale const& scale) const -> OutputIt
+        {
+            int64_t const low = bin_low(bin_index);
+            int64_t const count = bins[bin_index];
+            if (is_bin_displayed(bin_index)) {
+                out = std::format_to(out, "  {:+8} ns: |{}| {:6} ({:5.1f}%)\n", low, scale.bar(count), count, scale.percent(count));
             }
+            return out;
+        }
 
+        /// Format the row of the samples at or above the range, when there
+        /// are any.
+        template <typename OutputIt>
+        auto format_overflow_to(OutputIt out, BarScale const& scale) const -> OutputIt
+        {
             if (overflow > 0) {
                 out = std::format_to(
                     out,
                     "  >= {:+7} ns: |{}| {:6} ({:5.1f}%)\n",
                     config.high_ns,
-                    format_bar(overflow),
+                    scale.bar(overflow),
                     overflow,
-                    format_percent(overflow));
+                    scale.percent(overflow));
             }
-
             return out;
         }
     };

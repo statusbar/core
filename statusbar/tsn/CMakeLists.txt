@@ -7,6 +7,7 @@ statusbar_add_module(
   SOURCES
   tsn_clock_identity.cpp
   tsn_error.cpp
+  tsn_ptp_header.cpp
   tsn_stream_id.cpp
   DEPS
   statusbar-buffer
@@ -14,4 +15,5 @@ statusbar_add_module(
   statusbar-status
   TESTS
   tsn_clock_identity_test.cpp
+  tsn_ptp_header_test.cpp
   tsn_stream_id_test.cpp)

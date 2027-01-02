@@ -12,4 +12,5 @@
 
 #include "statusbar/tsn/tsn.hpp"
 #include "statusbar/tsn/tsn_clock_identity_format.hpp"
+#include "statusbar/tsn/tsn_ptp_header_format.hpp"
 #include "statusbar/tsn/tsn_stream_id_format.hpp"

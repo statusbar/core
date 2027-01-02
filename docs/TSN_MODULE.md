@@ -3,8 +3,9 @@
 # tsn
 
 Time-Sensitive Networking wire-format identifiers — `ClockIdentity`
-(IEEE 802.1AS gPTP) and `StreamId` (IEEE 802.1Q) — plus the TsnError
-code set and a small table of well-known GNSS grandmaster sentinels.
+(IEEE 802.1AS gPTP) and `StreamId` (IEEE 802.1Q) — the PTP message
+header and its parts (IEEE 1588), the TsnError code set and a small
+table of well-known GNSS grandmaster sentinels.
 
 ## Overview
 
@@ -24,6 +25,13 @@ returning `StatusValue<std::size_t>`. `ClockIdentity` derives from
 `ieee::Eui48` with an `ieee::doublet_t`. Conversions to/from
 `ieee::Eui48` (modified-EUI-64) and `ieee::Eui64` are built in.
 
+`tsn_ptp_header.hpp` has the PTP version 2 types that every profile
+shares: `PtpMessageHeader` and the port identity, timestamp and clock quality
+that messages are made of. Their layout is the same for gPTP and for the
+IEEE 1588 profiles over UDP. What a profile requires of the fields stays
+with the profile: `gptp::MessageHeader` in `avb` derives from `PtpMessageHeader`
+and adds the 802.1AS majorSdoId and flags.
+
 `tsn_well_known_grandmasters.hpp` declares ClockIdentity sentinels
 (`70-B3-D5` OUI24) that a GNSS-disciplined grandmaster can advertise
 when the only field on the wire is `ptp_grandmaster_identity` — useful
@@ -36,6 +44,9 @@ modules.
 
 - `ClockIdentity` — IEEE 802.1AS 8-byte clock id, derived from `ieee::IeeeOrderedUInt<uint64_t>`; construct from `uint64_t`, eight bytes, `ieee::Eui64`, or via `from_eui48()` (modified-EUI-64); exposes `is_set()`, `to_uint64()`, `to_eui64()`.
 - `StreamId` — 802.1Q stream identifier; `ieee::Eui48` system address paired with `uint16_t` unique id. `is_set()`, `to_uint64()` / `from_uint64()`, `increment_unique_id()`, defaulted `<=>`.
+- `PtpMessageHeader` — the 34-byte common message header; accessors for the packed fields, `init()` for a version 2 message of no profile, and `is_sync()` and the like.
+- `PtpPortIdentity`, `PtpTimestamp`, `PtpClockQuality` — the 10-, 10- and 4-byte parts of messages. `PtpTimestamp::to_ns()` gives nanoseconds, or none when the value is no time.
+- `PTP_MESSAGE_*`, `PTP_FLAG_*`, `PTP_VERSION` — wire constants; `ptp_message_type_name()`.
 - `TsnError` — enum of MRP/MSRP/MVRP failure modes; integrates with `std::error_code` via `tsn_error_category()` and `make_error_code(TsnError)`.
 - `GRANDMASTER_TAI_FROM_GPS`, `GRANDMASTER_TAI_FROM_GALILEO`, `GRANDMASTER_TAI_FROM_GLONASS`, `GRANDMASTER_TAI_FROM_BEIDOU`, `GRANDMASTER_TAI_FROM_QZSS`, `GRANDMASTER_TAI_FROM_GNSS_UNSPECIFIED`, `GRANDMASTER_TAI_FROM_NATIONAL_LAB` — `ClockIdentity` sentinels; `is_well_known_grandmaster()` predicate.
 - `to_string` / `from_string` (tag-pointer overloads) plus tag-free `clock_identity_from_string` / `stream_id_from_string` returning `std::optional`.
@@ -73,11 +84,13 @@ int main()
 - `statusbar/tsn/tsn.hpp` — data-type header; pulls in clock-identity, stream-id, error, and well-known-grandmasters.
 - `statusbar/tsn/tsn_clock_identity.hpp` — `ClockIdentity` plus its `wire_size` / `can_load` / `can_store` / `load_unchecked` / `store_unchecked` / `load` / `store` and the string conversions.
 - `statusbar/tsn/tsn_stream_id.hpp` — `StreamId` with the same serialization surface, string conversions, and `config_parse` / `config_format` ADL hooks.
+- `statusbar/tsn/tsn_ptp_header.hpp` — `PtpMessageHeader`, its parts and the PTP wire constants.
 - `statusbar/tsn/tsn_error.hpp` — `TsnError`, `TsnErrorCategory`, `tsn_error_category()`, `make_error_code(TsnError)`, `tsn_error_name`.
 - `statusbar/tsn/tsn_well_known_grandmasters.hpp` — the seven `GRANDMASTER_TAI_FROM_*` constants and `is_well_known_grandmaster()`.
 - `statusbar/tsn/tsn_clock_identity_format.hpp` — `format_to(out, ClockIdentity)`; include only when you need `<format>`.
+- `statusbar/tsn/tsn_ptp_header_format.hpp` — `format_to()` for `PtpPortIdentity`, `PtpTimestamp` and `PtpClockQuality`; include only when you need `<format>`.
 - `statusbar/tsn/tsn_stream_id_format.hpp` — `format_to(out, StreamId)`; include only when you need `<format>`.
-- `statusbar/tsn/tsn_format.hpp` — header that combines `tsn.hpp` with both `_format` headers.
+- `statusbar/tsn/tsn_format.hpp` — header that combines `tsn.hpp` with the `_format` headers.
 
 ## Dependencies
 
@@ -91,6 +104,7 @@ int main()
 - `StreamId::to_uint64()` puts the system address in the upper 48 bits and the unique id in the lower 16. Don't compare against `Eui48::to_uint64()` directly — they right-justify differently.
 - `from_string` accepts colon- or dash-separated hex; `stream_id_from_string` also accepts `…:ff.0001` and `…:ff/1`. Returns `std::nullopt` on any other shape.
 - The well-known grandmaster sentinels are **not standards-track** yet — compare against the named constants rather than baking the byte sequence in.
+- `PtpMessageHeader::init()` leaves majorSdoId and the flags zero, which is not valid gPTP. Use `gptp::MessageHeader` for that.
 - `StreamId` opts into `ConfigParseable`, so [`args`](ARGS_MODULE.md) accepts `specs.add<StreamId>(...)` directly. `ClockIdentity` does not — wrap it if you need CLI binding.
 
 ## Further reading

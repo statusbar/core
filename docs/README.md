@@ -39,7 +39,7 @@ two-minute orientation, then dive into its headers under
 | test         | Lightweight self-registering unit-test framework used by every statusbar module.    | [TEST_MODULE.md](TEST_MODULE.md)           |
 | timeline     | The time a program's logic is told, as a clock type of its own.                    | [TIMELINE_MODULE.md](TIMELINE_MODULE.md) |
 | toml         | Pure TOML v1.0 parser paired with a typed `Value`/`Array`/`Table` tree.             | [TOML_MODULE.md](TOML_MODULE.md)           |
-| tsn          | Time-Sensitive Networking wire-format identifiers (`ClockIdentity`, `StreamId`).    | [TSN_MODULE.md](TSN_MODULE.md)             |
+| tsn          | TSN wire-format identifiers (`ClockIdentity`, `StreamId`) and the PTP header.       | [TSN_MODULE.md](TSN_MODULE.md)             |
 | tui          | Minimal terminal-UI helper: raw mode, ANSI escapes, key reads, SIGWINCH resize.     | [TUI_MODULE.md](TUI_MODULE.md)             |
 
 ## Topic guides

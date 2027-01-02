@@ -91,7 +91,7 @@ STATUSBAR_SKIP_FUNCTIONAL_TESTS=1 ./local-build.sh
 | `test` | The unit-test framework | [TEST_MODULE.md](docs/TEST_MODULE.md) |
 | `timeline` | The time a program's logic is told, as a clock type | [TIMELINE_MODULE.md](docs/TIMELINE_MODULE.md) |
 | `toml` | TOML v1.0 parser | [TOML_MODULE.md](docs/TOML_MODULE.md) |
-| `tsn` | TSN identifiers (`ClockIdentity`, `StreamId`) | [TSN_MODULE.md](docs/TSN_MODULE.md) |
+| `tsn` | TSN identifiers (`ClockIdentity`, `StreamId`) and the PTP message header | [TSN_MODULE.md](docs/TSN_MODULE.md) |
 | `tui` | Terminal raw mode, ANSI escapes, key reads | [TUI_MODULE.md](docs/TUI_MODULE.md) |
 
 `statusbar/sg14/` vendors `inplace_vector` and `inplace_function` from
